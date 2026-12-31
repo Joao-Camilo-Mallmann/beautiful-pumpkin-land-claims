@@ -2,15 +2,18 @@
   <img src="docs/images/banner.webp" width="100%" alt="A Minecraft village where every plot of land has a colored border on the ground, with the title See the land before you build">
 </p>
 
+<h1 align="center">Minecraft Land Claims</h1>
+
 <p align="center">
-  <a href="https://github.com/Joao-Camilo-Mallmann/pumpkin-land-claims/actions/workflows/ci.yml"><img src="https://github.com/Joao-Camilo-Mallmann/pumpkin-land-claims/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="https://github.com/Joao-Camilo-Mallmann/minecraft-land-claims/actions/workflows/ci.yml"><img src="https://github.com/Joao-Camilo-Mallmann/minecraft-land-claims/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <img src="https://img.shields.io/badge/Minecraft-26.3_Java-3c8527" alt="Minecraft 26.3 Java">
   <img src="https://img.shields.io/badge/Rust-WASM_plugin-e05d44" alt="Rust WASM plugin">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2496ed" alt="MIT license"></a>
 </p>
 
 <p align="center">
-  <b>A land claims plugin for the <a href="https://github.com/Pumpkin-MC/Pumpkin">Pumpkin</a> Minecraft server that shows you whose land is whose, right on the ground.</b>
+  <b>A plugin for Minecraft servers that shows players whose land is whose, right on the ground.</b><br>
+  Players protect the land where they build, and nobody else can break it. It runs on the server, so players install nothing: they join with the normal game.
 </p>
 
 <p align="center">
@@ -87,11 +90,13 @@ The borders are fake blocks sent only to the player who is looking. The world ne
 
 ## Install
 
+The plugin runs on [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin), a Minecraft server written in Rust. It is not a client mod, and it does not run on Paper or Spigot.
+
 You need [Rust](https://rustup.rs) and a Pumpkin server on release `0.2.2+26.3-26.60`. Plugins must be built for the release your server runs.
 
 ```bash
-git clone https://github.com/Joao-Camilo-Mallmann/pumpkin-land-claims
-cd pumpkin-land-claims
+git clone https://github.com/Joao-Camilo-Mallmann/minecraft-land-claims
+cd minecraft-land-claims
 cargo build --release --target wasm32-wasip2 -p claims
 ```
 
