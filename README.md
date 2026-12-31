@@ -80,9 +80,17 @@ cargo build --release --target wasm32-wasip2 -p claims
 
 1. Copy `target/wasm32-wasip2/release/claims.wasm` to your server's `plugins/` folder.
 2. Optional: copy [`examples/config.toml`](examples/config.toml) to `plugins/data/claims/config.toml`.
-3. Start the server, join, and type `/claim pa` to get the shovel.
+3. Start the server. Pumpkin asks if you want to allow the plugin's permissions, which let it read and write its own data. Type `y`.
+4. Join and type `/claim pa` to get the shovel.
 
-> So far this has been tested on the Minevates build of Pumpkin. A run on an unmodified release is in progress.
+If your server has no interactive console, such as Docker or a hosting panel, Pumpkin skips the plugin instead of asking. Allow it in `pumpkin.toml`:
+
+```toml
+[plugins.overrides.claims]
+allowed_permissions = ["fs.read.data", "fs.write.data"]
+```
+
+Tested on an unmodified Pumpkin `0.2.2+26.3-26.60` with bots: borders, previews, creating and deleting claims, friends, TNT, pistons and restarts.
 
 ## More details
 
@@ -161,6 +169,7 @@ The unit tests cover the rules. On the Minevates server the same code also went 
 <summary><b>Good to know</b></summary>
 
 - Minecraft Java only.
+- The example config turns claims on only in the overworld. Without a config, they are allowed in every world.
 - Clan borders need the `clans` plugin from the original collection. Without it, everything else works.
 - On a Pumpkin without the Minevates patches, explosions and pistons are checked against claims in every world instead of only their own. Protection stays on the safe side.
 
