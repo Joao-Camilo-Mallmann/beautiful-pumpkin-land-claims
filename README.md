@@ -1,8 +1,19 @@
 <p align="center">
-  <img src="docs/images/banner.webp" width="100%" alt="A Minecraft village where every plot of land has a colored border on the ground, with the title See the land before you build">
+  <img src="docs/images/banner.webp" width="100%" alt="A Minecraft village where every plot of land has a colored border on the ground">
 </p>
 
 <h1 align="center">Beautiful Pumpkin Land Claims</h1>
+
+<p align="center">
+  <b>A Minecraft server plugin that shows whose land is whose, right on the ground.</b><br>
+  Made for the student-run server of DATI, the IT students' association at Univates, in Brazil.
+</p>
+
+<p align="center">
+  <a href="https://youtu.be/_gzaqKG3nE4"><b>Watch the video</b></a> ·
+  <a href="https://www.linkedin.com/feed/update/urn:li:activity:7543375276383322112/"><b>Read the story on LinkedIn</b></a> ·
+  <a href="#install"><b>Install</b></a>
+</p>
 
 <p align="center">
   <a href="https://github.com/Joao-Camilo-Mallmann/beautiful-pumpkin-land-claims/actions/workflows/ci.yml"><img src="https://github.com/Joao-Camilo-Mallmann/beautiful-pumpkin-land-claims/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
@@ -11,82 +22,49 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2496ed" alt="MIT license"></a>
 </p>
 
-<p align="center">
-  <b>A plugin for Minecraft servers that shows players whose land is whose, right on the ground.</b><br>
-  Players protect the land where they build, and nobody else can break it. It runs on the server, so players install nothing: they join with the normal game.
-</p>
+## The problem, and the fix
 
-<p align="center">
-  <a href="#watch-it">Watch it</a> ·
-  <a href="#what-players-get">What players get</a> ·
-  <a href="#install">Install</a> ·
-  <a href="#commands">Commands</a> ·
-  <a href="#how-it-works">How it works</a> ·
-  <a href="#credits">Credits</a>
-</p>
+![Two views of the same spot in the game. Before: two houses and no sign of who owns the land. After: a solid border marks your land and a dashed one marks your clan's](docs/images/before-after.webp)
 
----
+On a shared server, players claim land so nobody else can break what they build. But the borders were invisible. I would find a nice spot and have to type commands and compare coordinates to know if it was free.
 
-## The problem
+I redesigned that around one rule: **look at the ground and understand.**
 
-I was playing on my university's Minecraft server and kept hitting the same wall. I would find a nice spot to build and have no idea if it already had an owner, or where my own land ended. The answer was there, but only in chat commands and coordinates.
-
-So I redesigned that part of the game around one idea: **the player should look at the ground and understand.**
-
-![Walking through the village with the shovel in hand while borders light up around each house](docs/images/neighborhood.webp)
+| What was hard for players | What they get now |
+|---|---|
+| Is this spot taken? | Borders on the ground while you hold the shovel |
+| Whose is it? | One pattern per type of owner, readable without color |
+| How big will mine be? | A preview that grows as you walk, with size and cost |
+| Which command was it? | `/claim` opens a menu you can click |
+| Did I just delete my land? | Deleting always asks first |
 
 ## Watch it
 
-<a href="https://youtu.be/_gzaqKG3nE4"><img src="docs/images/video.jpg" width="640" alt="Watch the 90-second demo on YouTube"></a>
+<p align="center">
+  <a href="https://youtu.be/_gzaqKG3nE4"><img src="docs/images/video.jpg" width="720" alt="Watch the 90-second demo on YouTube"></a><br>
+  <a href="https://youtu.be/_gzaqKG3nE4">90 seconds, recorded in game</a>
+</p>
 
-A 90-second tour, recorded in game: [youtu.be/_gzaqKG3nE4](https://youtu.be/_gzaqKG3nE4)
+## See it in the game
 
-## What players get
-
-### Every owner has a pattern
-
-Grab the shovel and the borders appear. Put it away and they are gone.
-
-| Whose land | Pattern | Color |
-|---|---|---|
-| Yours | solid | light blue |
-| Your clan's | dashed | dark blue |
-| A friend's | dotted | yellow |
-| Somebody else's | striped | orange and black |
-
-The pattern alone tells you the owner, so it also works for colorblind players.
+**Every owner has a pattern.** Solid is yours, dashed is your clan's, dotted is a friend's, striped is somebody else's.
 
 <p align="center">
   <img src="docs/images/patterns.webp" width="620" alt="Four claims seen from above: solid, dashed, striped and dotted borders">
 </p>
 
-### You see the claim before you make it
-
-Click one corner and walk. The white preview grows with you, and the bar above your hearts shows the size, the cost and whether it is allowed. Click the opposite corner to confirm.
+**You see the claim before you make it.** Click one corner, walk, click the other.
 
 ![Walking around a lake while the white preview of the new claim grows](docs/images/preview.webp)
 
-In a hurry? `/claim max` draws the biggest claim that fits where you are standing and waits for your OK.
+**It is hard to get wrong.** Buttons instead of commands, and a question before anything is lost.
 
-### Hard to get wrong
+<p align="center">
+  <img src="docs/images/menu.webp" width="480" alt="The /claim menu in chat, with clickable buttons"><br><br>
+  <img src="docs/images/delete-confirm.webp" width="640" alt="The confirmation shown before a claim is deleted, with Confirm and Cancel buttons">
+</p>
 
-<img src="docs/images/menu.webp" width="560" alt="The /claim menu in chat, with clickable buttons">
-
-<img src="docs/images/delete-confirm.webp" width="760" alt="The confirmation shown before a claim is deleted, with Confirm and Cancel buttons">
-
-- `/claim` opens a menu with clickable buttons, so there is nothing to memorize.
-- Deleting land always asks first, and the button only works for the claim it was asked about.
-- The shovel cannot break blocks, hurt anyone or be melted into gold. Throw it away and it disappears.
-
-> In-game text is in Brazilian Portuguese, because that is what the players speak.
-
-## Light on the server
-
-The borders are fake blocks sent only to the player who is looking. The world never changes. My first version used a lot more server time, so I measured it with bots and reworked it.
-
-<img src="docs/images/performance.webp" width="720" alt="Average time to draw the borders. With 50 test players it fell from 16.65 to 3.94 milliseconds">
-
-*Measured on the Minevates test setup with 13 plugins running. With 50 players looking at borders, the average drawing time fell from 16.65 ms to 3.94 ms.*
+In-game text is in Brazilian Portuguese, because that is what the players speak.
 
 ## Install
 
@@ -106,7 +84,10 @@ cargo build --release --target wasm32-wasip2 -p claims
 
 > So far this has been tested on the Minevates build of Pumpkin. A run on an unmodified release is in progress.
 
-## Commands
+## More details
+
+<details>
+<summary><b>Commands</b></summary>
 
 | Command | What it does |
 |---|---|
@@ -123,7 +104,10 @@ cargo build --release --target wasm32-wasip2 -p claims
 
 Staff also have `/deleteclaim`, `/ignoreclaims`, `/adjustclaimblocks`, `/transferclaim` and `/claims reload`.
 
-## How it works
+</details>
+
+<details>
+<summary><b>How it works</b></summary>
 
 ```mermaid
 flowchart TD
@@ -149,7 +133,21 @@ flowchart TD
 | [`claims/src/plugin/events.rs`](claims/src/plugin/events.rs) | Protection: blocks, explosions, pistons, fluids and fire |
 | [`common/`](common) | Helpers shared by the original plugin collection |
 
-### Tests
+</details>
+
+<details>
+<summary><b>Performance</b></summary>
+
+The borders are fake blocks sent only to the player who is looking. The world never changes.
+
+<img src="docs/images/performance.webp" width="720" alt="Average time to draw the borders. With 50 test players it fell from 16.65 to 3.94 milliseconds">
+
+Measured on the Minevates test setup with 13 plugins running. With 50 players looking at borders, the average drawing time fell from 16.65 ms in my first version to 3.94 ms.
+
+</details>
+
+<details>
+<summary><b>Tests</b></summary>
 
 ```bash
 cargo test --workspace
@@ -157,20 +155,25 @@ cargo test --workspace
 
 The unit tests cover the rules. On the Minevates server the same code also went through 25 scenarios with bots playing the game, with 295 checks and no failures. Those scripts live [in the Minevates repository](https://github.com/mateusrovedaa/minevates/tree/main/tests/bots).
 
-## Good to know
+</details>
+
+<details>
+<summary><b>Good to know</b></summary>
 
 - Minecraft Java only.
 - Clan borders need the `clans` plugin from the original collection. Without it, everything else works.
 - On a Pumpkin without the Minevates patches, explosions and pistons are checked against claims in every world instead of only their own. Protection stays on the safe side.
 
+</details>
+
 ## Credits
 
-This is a standalone version of work I did for a real server. It builds on other people's code:
+This is a standalone version of work I did for the DATI server, called Minevates. It builds on other people's code:
 
 - **[MCSV](https://github.com/artmasster/pumpkin-plugins)** wrote the original claims plugin, as part of a collection of plugins for Pumpkin.
-- **[Mateus Roveda](https://github.com/mateusrovedaa/minevates)** runs the Minevates server, adapted the plugin for it, suggested patterns for colorblind players and reviewed my work.
+- **[Mateus Roveda](https://github.com/mateusrovedaa/minevates)** runs the Minevates server for DATI, adapted the plugin for it, suggested patterns for colorblind players and reviewed my work.
 - **João Camilo Mallmann** designed the player experience: the borders, the live preview, the shovel, the menu and the confirmations. I had AI write the code, then tested it in game and reworked it until it felt right.
 
 The change was merged into the server in [Minevates pull request 121](https://github.com/mateusrovedaa/minevates/pull/121).
 
-Released under the [MIT license](LICENSE). Not affiliated with Mojang or Microsoft.
+Released under the [MIT license](LICENSE). Minevates is a student project with no official ties to the university. Not affiliated with Mojang or Microsoft.
