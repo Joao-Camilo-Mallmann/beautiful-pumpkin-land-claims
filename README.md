@@ -44,8 +44,6 @@ A 90-second tour, recorded in game: [youtu.be/_gzaqKG3nE4](https://youtu.be/_gza
 
 Grab the shovel and the borders appear. Put it away and they are gone.
 
-<img src="docs/images/patterns.webp" width="560" align="right" alt="Four claims seen from above: solid, dashed, striped and dotted borders">
-
 | Whose land | Pattern | Color |
 |---|---|---|
 | Yours | solid | light blue |
@@ -55,7 +53,9 @@ Grab the shovel and the borders appear. Put it away and they are gone.
 
 The pattern alone tells you the owner, so it also works for colorblind players.
 
-<br clear="both">
+<p align="center">
+  <img src="docs/images/patterns.webp" width="620" alt="Four claims seen from above: solid, dashed, striped and dotted borders">
+</p>
 
 ### You see the claim before you make it
 
@@ -121,15 +121,18 @@ Staff also have `/deleteclaim`, `/ignoreclaims`, `/adjustclaimblocks`, `/transfe
 ## How it works
 
 ```mermaid
-flowchart LR
-    A[Player holds the shovel] --> B[Find the claim here<br>and its nearest neighbors]
-    B --> C{Who owns it?}
-    C -->|me| D[solid]
-    C -->|my clan| E[dashed]
-    C -->|a friend| F[dotted]
-    C -->|someone else| G[striped]
-    D & E & F & G --> H[Send fake glass blocks<br>to this player only]
-    H --> I[Shovel away:<br>show the real blocks again]
+flowchart TD
+    A["Player holds the shovel"] --> B["Find the claim here and its nearest neighbors"]
+    B --> C{"Who owns it?"}
+    C -->|me| D["solid"]
+    C -->|my clan| E["dashed"]
+    C -->|a friend| F["dotted"]
+    C -->|someone else| G["striped"]
+    D --> H["Send fake glass blocks to this player only"]
+    E --> H
+    F --> H
+    G --> H
+    H --> I["Shovel away: show the real blocks again"]
 ```
 
 | Path | What is in it |
