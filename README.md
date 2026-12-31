@@ -2,10 +2,10 @@
   <img src="docs/images/banner.webp" width="100%" alt="A Minecraft village where every plot of land has a colored border on the ground, with the title See the land before you build">
 </p>
 
-<h1 align="center">Minecraft Land Claims</h1>
+<h1 align="center">Beautiful Pumpkin Land Claims</h1>
 
 <p align="center">
-  <a href="https://github.com/Joao-Camilo-Mallmann/minecraft-land-claims/actions/workflows/ci.yml"><img src="https://github.com/Joao-Camilo-Mallmann/minecraft-land-claims/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="https://github.com/Joao-Camilo-Mallmann/beautiful-pumpkin-land-claims/actions/workflows/ci.yml"><img src="https://github.com/Joao-Camilo-Mallmann/beautiful-pumpkin-land-claims/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <img src="https://img.shields.io/badge/Minecraft-26.3_Java-3c8527" alt="Minecraft 26.3 Java">
   <img src="https://img.shields.io/badge/Rust-WASM_plugin-e05d44" alt="Rust WASM plugin">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2496ed" alt="MIT license"></a>
@@ -95,8 +95,8 @@ The plugin runs on [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin), a Minecraft
 You need [Rust](https://rustup.rs) and a Pumpkin server on release `0.2.2+26.3-26.60`. Plugins must be built for the release your server runs.
 
 ```bash
-git clone https://github.com/Joao-Camilo-Mallmann/minecraft-land-claims
-cd minecraft-land-claims
+git clone https://github.com/Joao-Camilo-Mallmann/beautiful-pumpkin-land-claims
+cd beautiful-pumpkin-land-claims
 cargo build --release --target wasm32-wasip2 -p claims
 ```
 
