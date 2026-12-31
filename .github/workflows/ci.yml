@@ -1,0 +1,35 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # The version and the wasm target come from rust-toolchain.toml
+      - name: Install Rust
+        run: rustup show
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}
+      - name: Unit tests
+        run: cargo test --workspace --locked
+      - name: Build the plugin
+        run: cargo build --release --locked --target wasm32-wasip2 -p claims
+      - uses: actions/upload-artifact@v4
+        with:
+          name: claims-wasm
+          path: target/wasm32-wasip2/release/claims.wasm
+          if-no-files-found: error

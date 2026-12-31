@@ -1,0 +1,30 @@
+# plugins/data/claims/config.toml
+# After editing: /claims reload
+
+# "en" shows the Brazilian Portuguese text used by this project. Any other value shows the original Thai.
+language = "en"
+
+# Claim blocks: 1 block of land costs 1 claim block
+initial-blocks = 400        # what a new player starts with
+blocks-per-hour = 100       # earned per hour online
+max-accrued = 50000         # most a player can earn by playing
+
+min-width = 5               # shortest side of a claim
+min-area = 100              # smallest area of a claim
+max-claims = 0              # claims per player (0 = no limit)
+worlds = ["overworld"]      # where land can be claimed (empty = everywhere)
+
+# Protection inside claims
+protect-explosions = true
+protect-fire = true
+protect-fluids = true
+protect-pistons = true
+protect-entities = true
+claim-pvp = false
+
+# Borders on the ground. Only the player looking sees them.
+claim-lines = true          # false turns every border off at once, protection stays on
+border-always = false       # true = borders on for everybody, without the shovel
+view-radius = 16            # how far claims show up in the wild, in blocks
+adjacent-margin = 4         # how far neighbors show up around the claim you are in
+center-markers = false      # extra marker in the middle of each claim
