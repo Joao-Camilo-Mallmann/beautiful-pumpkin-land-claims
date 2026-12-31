@@ -1,17 +1,18 @@
 //! Claim lines on the ground (glass only the player sees), live preview and action-bar HUD. MINEVATES PATCH: new file.
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use mcsv_common as c;
 use pumpkin_plugin_api::common::BlockPos;
 use pumpkin_plugin_api::player::Player;
-use pumpkin_plugin_api::scheduler::SchedulerExt;
+use pumpkin_plugin_api::scheduler::schedule_delayed_task;
 use pumpkin_plugin_api::world::World;
 use pumpkin_plugin_api::Server;
 
 use crate::land::{self, Claim, Ground, Problem};
 
 use super::tool::holding_exclusive_shovel;
-use super::{ClanFor, Session, State, clan_tag, free, key, save, short_problem, tr, try_lock};
+use super::{ClanFor, Session, State, clan_stale, clan_tag, free, key, refresh_clans, save, short_problem, tr, try_lock};
 
 /// MINEVATES PATCH: how far the line of a neighbor, of a pinned claim and of a preview is drawn.
 const NEAR_DIST: i32 = 32;
@@ -26,7 +27,7 @@ pub(super) enum Relation {
 
 /// MINEVATES PATCH: single-pass relation, owner clan tag, and access check without duplicate IPC calls.
 fn inspect_claim_fields(
-    st: &mut State,
+    st: &State,
     k: &str,
     owner: &str,
     direct_level: u8,
@@ -297,13 +298,13 @@ fn is_border_block(st: &State, id: u16) -> bool {
 
 /// MINEVATES PATCH: did the player click a border block they are being shown? The server answers such a click
 /// with the real block, so the glass is sent again right after.
-pub(super) fn touch_border(server: &Server, p: &Player, pos: (i32, i32, i32)) -> bool {
+pub(super) fn touch_border(p: &Player, pos: (i32, i32, i32)) -> bool {
     let k = key(p);
     let shown = try_lock().as_ref().and_then(|g| g.as_ref()).is_some_and(|st| {
         st.sessions.get(&k).and_then(|s| s.center_marks.get(&pos)).is_some_and(|&id| is_border_block(st, id))
     });
     if shown {
-        server.schedule_delayed_task(2, move |server| resend_border(&server, &k, pos));
+        schedule_delayed_task(2, move |server| async move { resend_border(&server, &k, pos) });
     }
     shown
 }
@@ -473,17 +474,78 @@ fn check_ground(st: &mut State, world: &World, dim: &str, k: &str, now: u64, cou
 
 /// Every 0.5 s (10 ticks): draw the lines of the claim stood in and of the ones near, for who has them on,
 /// update action bar HUD, and every full second run block accrual and save.
-pub(super) fn on_tick(server: Server) {
-    let Some(mut guard) = try_lock() else { return };
-    let Some(st) = guard.as_mut() else { return };
+pub(super) async fn on_tick(server: Server) {
+    // A turn that waits for the server may still be at it when the next one comes: that one is left out
+    static BUSY: AtomicBool = AtomicBool::new(false);
+    struct Turn;
+    impl Drop for Turn {
+        fn drop(&mut self) {
+            BUSY.store(false, Ordering::Relaxed);
+        }
+    }
+    if BUSY.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let _turn = Turn;
+    let players = server.get_all_players();
+    let mut holding = Vec::with_capacity(players.len());
+    for p in &players {
+        holding.push(holding_exclusive_shovel(p).await);
+    }
+    let Some((clans, ask_pacificos)) = questions(&players, &holding) else { return };
+    refresh_clans(&clans, ClanFor::Show).await;
+    let pacificos = if ask_pacificos { super::events::ask_pacificos().await } else { None };
+    let alerts = draw(&server, &players, &holding, pacificos);
+    super::events::send_alerts(&players, alerts).await;
+}
+
+/// What `draw` will want to know from the Clans plugin: the players whose clan is not known, or no longer, and whether it is
+/// time to ask which clans are peaceful.
+fn questions(players: &[Player], holding: &[bool]) -> Option<(Vec<String>, bool)> {
+    let guard = try_lock()?;
+    let st = guard.as_ref()?;
+    let mut keys: Vec<String> = Vec::new();
+    let mut add = |k: &str| {
+        if clan_stale(st, k, ClanFor::Show) && !keys.iter().any(|have| have == k) {
+            keys.push(k.to_owned());
+        }
+    };
+    for (p, holding) in players.iter().zip(holding) {
+        let k = key(p);
+        let (dim, pos) = (p.get_world().get_dimension(), p.get_position());
+        let (x, z) = (pos.0.floor() as i32, pos.2.floor() as i32);
+        let session = st.sessions.get(&k);
+        let radar = st.cfg.claim_lines && (*holding || session.and_then(|s| s.radar_on).unwrap_or(st.cfg.border_always));
+        let mut seen: Vec<usize> = st.book.at_index(&dim, x, z).into_iter().collect();
+        if radar {
+            seen.extend(st.book.visible_claim_indices(&dim, x, z, st.cfg.view_radius, st.cfg.adjacent_margin, land::MAX_DRAWN - 1));
+        }
+        if let Some(session) = session.filter(|s| !s.pinned.is_empty()) {
+            seen.extend(st.book.claims.iter().enumerate().filter(|(_, cl)| session.pinned.contains_key(&cl.id)).map(|(i, _)| i));
+        }
+        for owner in seen.into_iter().filter_map(|i| st.book.claims.get(i)).map(|cl| &cl.owner) {
+            add(owner);
+            add(&k);
+        }
+    }
+    // `draw` counts this turn: every 10 s, on a full second
+    Some((keys, st.ticks % 2 == 1 && st.secs % 10 == 0))
+}
+
+/// The turn itself, in one piece. Returns the alerts for the staff.
+fn draw(server: &Server, players: &[Player], holding: &[bool], pacificos: Option<Vec<land::Pacifico>>) -> Vec<String> {
+    let Some(mut guard) = try_lock() else { return Vec::new() };
+    let Some(st) = guard.as_mut() else { return Vec::new() };
+    if let Some(list) = pacificos {
+        st.pacificos = list;
+    }
     st.ticks += 1;
     let full_second = st.ticks % 2 == 0;
     if full_second {
         st.secs += 1;
     }
-    let players = server.get_all_players();
     if full_second {
-        super::events::pacificos_tick(st, &players);
+        super::events::pacificos_tick(st, players);
     }
     let now = c::now_secs();
     let th = st.cfg.thai();
@@ -516,7 +578,7 @@ pub(super) fn on_tick(server: Server) {
         let dim = world.get_dimension();
         let pos = p.get_position();
         let (x, y, z) = (pos.0.floor() as i32, pos.1.floor() as i32, pos.2.floor() as i32);
-        let holding_tool = holding_exclusive_shovel(p);
+        let holding_tool = holding[turn];
         let ignoring = st.ignoring.contains(&k);
         let radar_on = st.sessions.get(&k).and_then(|s| s.radar_on).unwrap_or(st.cfg.border_always);
         {
@@ -851,7 +913,7 @@ pub(super) fn on_tick(server: Server) {
             st.arrows.retain(|_, (_, until)| *until > now);
         }
         if st.secs % 60 == 0 {
-            for p in &players {
+            for p in players {
                 let ledger = st.ledgers.entry(key(p)).or_default();
                 ledger.name = p.get_name();
                 land::accrue(&st.cfg, ledger);
@@ -863,4 +925,5 @@ pub(super) fn on_tick(server: Server) {
             let _ = save(st);
         }
     }
+    std::mem::take(&mut st.alertas).into_iter().map(|(_, text)| text).collect()
 }

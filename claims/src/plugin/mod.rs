@@ -7,7 +7,7 @@ use pumpkin_plugin_api::command::CommandSender;
 use pumpkin_plugin_api::permission::{Permission, PermissionDefault, PermissionLevel};
 use pumpkin_plugin_api::permissions::{FS_READ_DATA, FS_WRITE_DATA};
 use pumpkin_plugin_api::player::Player;
-use pumpkin_plugin_api::scheduler::SchedulerExt;
+use pumpkin_plugin_api::scheduler::schedule_repeating_task;
 use pumpkin_plugin_api::{Context, Plugin, PluginMetadata, register_plugin};
 
 use crate::land::{self, Book, Claim, Config, Ledger, Problem};
@@ -140,7 +140,9 @@ pub(super) struct State {
 
 pub(super) static STATE: Mutex<Option<State>> = Mutex::new(None);
 
-/// Never blocks: WASM has one thread and Pumpkin calls handlers from inside host calls.
+/// Never blocks: WASM has one thread. Since Pumpkin 0.3 another handler may run whenever one waits for the server, so
+/// this is never held across an `.await` (CI checks it: `clippy::await_holding_lock`). What the server has to say is asked
+/// before locking, and what it has to do is done after.
 pub(super) fn try_lock() -> Option<std::sync::MutexGuard<'static, Option<State>>> {
     match STATE.try_lock() {
         Ok(g) => Some(g),
@@ -251,7 +253,7 @@ pub(super) fn describe(th: bool, cl: &Claim) -> String {
 }
 
 /// MINEVATES PATCH: how old a clan answer may be, in seconds. 30 s, as on `main`: every question is a call to the `clans`
-/// plugin made while this one holds its lock.
+/// plugin.
 const CLAN_SECS: u64 = 30;
 
 /// What a clan answer is for.
@@ -263,24 +265,42 @@ pub(super) enum ClanFor {
     Build,
 }
 
-/// MINEVATES PATCH: clan tag of a player, asked to the Clans plugin at most every [`CLAN_SECS`] for each use. An answer
-/// asked for the drawing does not decide the permission: the bar asks as soon as somebody steps on a claim, and who
-/// joined the clan standing there was refused for up to 30 s, which did not happen on `main`.
-pub(super) fn clan_tag(st: &mut State, k: &str, for_: ClanFor) -> Option<String> {
-    let now = c::now_secs();
-    if let Some((t, at, build)) = st.clans.get(k)
-        && now < at + CLAN_SECS
-        && (*build || for_ == ClanFor::Show)
-    {
-        return t.clone();
+/// MINEVATES PATCH: whether the Clans plugin has to be asked again about this player. An answer asked for the drawing does
+/// not decide the permission: the bar asks as soon as somebody steps on a claim, and who joined the clan standing there was
+/// refused for up to 30 s, which did not happen on `main`.
+pub(super) fn clan_stale(st: &State, k: &str, for_: ClanFor) -> bool {
+    !st.clans.get(k).is_some_and(|(_, at, build)| c::now_secs() < at + CLAN_SECS && (*build || for_ == ClanFor::Show))
+}
+
+/// Ask the Clans plugin about these players, those whose answer is still good left out. Call it before locking the state.
+pub(super) async fn refresh_clans(keys: &[String], for_: ClanFor) {
+    for k in keys {
+        if !try_lock().as_ref().and_then(|g| g.as_ref()).is_some_and(|st| clan_stale(st, k, for_)) {
+            continue;
+        }
+        let answer = c::ipc("clans", &serde_json::json!({ "kind": "clan", "player": k })).await;
+        let tag = answer.and_then(|v| v.get("tag")?.as_str().map(str::to_owned));
+        // A permission may have been asked while this waited: an answer for the drawing does not take its place
+        if let Some(st) = try_lock().as_mut().and_then(|g| g.as_mut())
+            && clan_stale(st, k, for_)
+        {
+            st.clans.insert(k.clone(), (tag, c::now_secs(), for_ == ClanFor::Build));
+        }
     }
-    let t = c::ipc("clans", &serde_json::json!({ "kind": "clan", "player": k })).and_then(|v| v.get("tag")?.as_str().map(str::to_owned));
-    st.clans.insert(k.to_owned(), (t.clone(), now, for_ == ClanFor::Build));
-    t
+}
+
+/// Clan tag of a player, as `refresh_clans` last heard it. For the permission only a recent answer asked for it counts,
+/// with 5 s more than it is asked again after: it was good when the question was asked.
+pub(super) fn clan_tag(st: &State, k: &str, for_: ClanFor) -> Option<String> {
+    let (tag, at, build) = st.clans.get(k)?;
+    if for_ == ClanFor::Build && !(*build && c::now_secs() < at + CLAN_SECS + 5) {
+        return None;
+    }
+    tag.clone()
 }
 
 /// Both players are in the same clan, for the permission to build.
-pub(super) fn same_clan(st: &mut State, a: &str, b: &str) -> bool {
+pub(super) fn same_clan(st: &State, a: &str, b: &str) -> bool {
     let ta = clan_tag(st, a, ClanFor::Build);
     ta.is_some() && ta == clan_tag(st, b, ClanFor::Build)
 }
@@ -288,17 +308,63 @@ pub(super) fn same_clan(st: &mut State, a: &str, b: &str) -> bool {
 /// MINEVATES PATCH: no claim on a region of the server where building is refused (a /claim had made one inside the
 /// spawn: it blocked a Christmas present and the spawn's doors and buttons for everybody). Asked of the regions plugin.
 /// ponytail: no answer (regions not installed, or busy that instant) lets the claim through; refuse then if it matters.
-pub(super) fn regions_allow(k: &str, dim: &str, a: (i32, i32), b: (i32, i32)) -> Result<(), Problem> {
-    let ask = serde_json::json!({ "kind": "area", "flag": "build", "world": dim, "x1": a.0, "z1": a.1, "x2": b.0, "z2": b.1, "player": k });
-    let answer = c::ipc("regions", &ask);
+async fn regions_allow(area: &Area) -> Result<(), Problem> {
+    let ask = serde_json::json!({ "kind": "area", "flag": "build", "world": area.dim, "x1": area.a.0, "z1": area.a.1, "x2": area.b.0, "z2": area.b.1, "player": area.k });
+    let answer = c::ipc("regions", &ask).await;
     match answer.as_ref().and_then(|a| a.get("regions")?.as_array()?.first()) {
         Some(id) => Err(Problem::Protected(id.as_str().unwrap_or_default().to_owned())),
         None => Ok(()),
     }
 }
 
-pub(super) fn is_admin(sender: &CommandSender) -> bool {
-    c::has_perm(sender, &format!("{NS}:admin"))
+/// Two corners a player wants to claim.
+#[derive(Clone, PartialEq)]
+pub(super) struct Area {
+    pub(super) k: String,
+    pub(super) dim: String,
+    pub(super) a: (i32, i32),
+    pub(super) b: (i32, i32),
+}
+
+/// What a command or a click with the shovel needs from the server or from another plugin. It is asked with the state
+/// unlocked; the work itself is one piece, so a balance is checked and spent without anything in between.
+#[derive(Default)]
+pub(super) struct Answers {
+    pub(super) admin: bool,
+    pub(super) has_shovel: bool,
+    pub(super) hand_empty: bool,
+    pub(super) holding: bool,
+    area: Option<(Area, Result<(), Problem>)>,
+    ask: Option<Area>,
+    /// `/claim pa` was granted: put the shovel into this slot.
+    pub(super) give_shovel: Option<u8>,
+}
+
+impl Answers {
+    /// What the regions plugin says of this area. `None` = not asked yet: change nothing and return, `fetch` asks it and the
+    /// caller starts again.
+    pub(super) fn area(&mut self, k: &str, dim: &str, a: (i32, i32), b: (i32, i32)) -> Option<Result<(), Problem>> {
+        let area = Area { k: k.to_owned(), dim: dim.to_owned(), a, b };
+        match &self.area {
+            Some((asked, verdict)) if *asked == area => Some(verdict.clone()),
+            _ => {
+                self.ask = Some(area);
+                None
+            }
+        }
+    }
+
+    /// Ask what was missing. `false` = nothing was: the work is done.
+    pub(super) async fn fetch(&mut self) -> bool {
+        let Some(area) = self.ask.take() else { return false };
+        let verdict = regions_allow(&area).await;
+        self.area = Some((area, verdict));
+        true
+    }
+}
+
+pub(super) async fn is_admin(sender: &CommandSender) -> bool {
+    c::has_perm(sender, &format!("{NS}:admin")).await
 }
 
 struct Claims;
@@ -319,7 +385,7 @@ impl Plugin for Claims {
         }
     }
 
-    fn on_load(&self, context: Context) -> Result<(), String> {
+    async fn on_load(&self, context: Context) -> Result<(), String> {
         c::init_data_dir(context.get_data_folder());
         for (node, default) in [("claim", PermissionDefault::Allow), ("admin", PermissionDefault::Op(PermissionLevel::Three))] {
             let _ = context.register_permission(&Permission { node: format!("{NS}:{node}"), description: "Claims".into(), default, children: vec![] });
@@ -364,10 +430,10 @@ impl Plugin for Claims {
         });
         c::save_json("status.json", &serde_json::json!({ "version": VERSION, "loaded_at": c::now_secs() }));
 
-        commands::register(&context);
-        events::register(&context)?;
+        commands::register(&context).await;
+        events::register(&context);
         // MINEVATES PATCH: every 10 ticks (0.5 s), so a line follows who walks.
-        context.schedule_repeating_task(10, 10, visual::on_tick);
+        schedule_repeating_task(10, 10, visual::on_tick);
         Ok(())
     }
 
@@ -375,7 +441,7 @@ impl Plugin for Claims {
     /// `{"kind":"may","player":<uuid hex>,"name":<name>,"world":<dimension>,"x","z","need":
     /// "build"|"container"|"access"}` answers `{"ok":true,"allowed":bool,"owner":<name or null>}`.
     /// Nothing is said to the player; the asker does that.
-    fn handle_ipc_message(&self, _sender: String, message: Vec<u8>) -> Result<Vec<u8>, String> {
+    async fn handle_ipc_message(&self, _sender: String, message: Vec<u8>) -> Result<Vec<u8>, String> {
         let v: serde_json::Value = serde_json::from_slice(&message).map_err(|e| e.to_string())?;
         let text = |k: &str| v.get(k).and_then(serde_json::Value::as_str).unwrap_or_default();
         if text("kind") != "may" {
@@ -387,10 +453,19 @@ impl Plugin for Claims {
             _ => land::BUILD,
         };
         let (Some(x), Some(z)) = (v.get("x").and_then(serde_json::Value::as_f64), v.get("z").and_then(serde_json::Value::as_f64)) else { return Err("x and z are missing".into()) };
-        let mut guard = try_lock().ok_or("busy")?;
-        let st = guard.as_mut().ok_or("not loaded")?;
         let player = text("player").replace('-', "").to_ascii_lowercase();
-        let answer = match st.book.at(text("world"), x.floor() as i32, z.floor() as i32).cloned() {
+        let (x, z) = (x.floor() as i32, z.floor() as i32);
+        let owner = {
+            let guard = try_lock().ok_or("busy")?;
+            let st = guard.as_ref().ok_or("not loaded")?;
+            st.book.at(text("world"), x, z).filter(|cl| !player.is_empty() && cl.trust.contains_key(land::CLAN)).map(|cl| cl.owner.clone())
+        };
+        if let Some(owner) = owner {
+            refresh_clans(&[player.clone(), owner], ClanFor::Build).await;
+        }
+        let guard = try_lock().ok_or("busy")?;
+        let st = guard.as_ref().ok_or("not loaded")?;
+        let answer = match st.book.at(text("world"), x, z).cloned() {
             None => serde_json::json!({ "ok": true, "allowed": true, "owner": null }),
             Some(cl) => {
                 let allowed = st.ignoring.contains(&player)
@@ -402,7 +477,7 @@ impl Plugin for Claims {
         serde_json::to_vec(&answer).map_err(|e| e.to_string())
     }
 
-    fn on_unload(&self, context: Context) -> Result<(), String> {
+    async fn on_unload(&self, context: Context) -> Result<(), String> {
         let players = context.get_server().get_all_players();
         // MINEVATES PATCH: the server is told when the last save fails
         let mut saved = Ok(());

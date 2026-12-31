@@ -831,6 +831,14 @@ pub fn thrown_from(hand: (f64, f64, f64), pos: (f64, f64, f64), speed: (f64, f64
     false
 }
 
+/// Does the fluid that is about to fill `to`, a place inside a claim, come from outside of it? It comes from the block above
+/// or from one beside. One of those inside with the same fluid could have brought it as well: then it is not refused.
+pub fn flows_in(inside: impl Fn(i32, i32) -> bool, fluid: impl Fn(i32, i32, i32) -> bool, (x, y, z): (i32, i32, i32)) -> bool {
+    let beside = [(1, 0), (-1, 0), (0, 1), (0, -1)].map(|(dx, dz)| (x + dx, z + dz));
+    let from = |within: bool| beside.iter().any(|&(bx, bz)| inside(bx, bz) == within && fluid(bx, y, bz));
+    !fluid(x, y + 1, z) && !from(true) && from(false)
+}
+
 /// MINEVATES PATCH: the question of `/claim apagar`; the button answers for this claim only.
 pub fn delete_text(cl: &Claim) -> String {
     format!(
@@ -1739,6 +1747,21 @@ mod tests {
         assert_eq!([26, 27, 53, 54, 62, 63].map(|raw| inventory_slot(27, raw)), [None, Some(9), Some(35), Some(0), Some(8), None]);
         // The player's own screen: the off hand (45) is not one of them, nor is a click outside
         assert_eq!([-999, 4, 9, 36, 44, 45].map(|raw| inventory_slot(9, raw)), [None, None, Some(9), Some(0), Some(8), None]);
+    }
+
+    #[test]
+    fn fluid_is_refused_only_when_it_comes_from_outside() {
+        let inside = |x: i32, z: i32| (-5..=5).contains(&x) && (-5..=5).contains(&z);
+        let water = |at: &'static [(i32, i32, i32)]| move |x: i32, y: i32, z: i32| at.contains(&(x, y, z));
+        // From outside, over the edge
+        assert!(flows_in(inside, water(&[(6, 70, 0)]), (5, 70, 0)));
+        // The owner's own water, along the edge and falling
+        assert!(!flows_in(inside, water(&[(4, 70, 0)]), (5, 70, 0)));
+        assert!(!flows_in(inside, water(&[(5, 71, 0)]), (5, 70, 0)));
+        // Both: the owner's water is already there
+        assert!(!flows_in(inside, water(&[(6, 70, 0), (4, 70, 0)]), (5, 70, 0)));
+        // Nothing near is a fluid: not for us to judge
+        assert!(!flows_in(inside, water(&[]), (5, 70, 0)));
     }
 
     #[test]

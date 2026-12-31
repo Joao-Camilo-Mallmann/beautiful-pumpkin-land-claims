@@ -17,7 +17,7 @@
 
 <p align="center">
   <a href="https://github.com/Joao-Camilo-Mallmann/beautiful-pumpkin-land-claims/actions/workflows/ci.yml"><img src="https://github.com/Joao-Camilo-Mallmann/beautiful-pumpkin-land-claims/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
-  <img src="https://img.shields.io/badge/Minecraft-26.3_Java-3c8527" alt="Minecraft 26.3 Java">
+  <img src="https://img.shields.io/badge/Minecraft-26.4.1_Java-3c8527" alt="Minecraft 26.4.1 Java">
   <img src="https://img.shields.io/badge/Rust-WASM_plugin-e05d44" alt="Rust WASM plugin">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-2496ed" alt="MIT license"></a>
 </p>
@@ -70,17 +70,17 @@ In-game text is in Brazilian Portuguese, because that is what the players speak.
 
 The plugin runs on [Pumpkin](https://github.com/Pumpkin-MC/Pumpkin), a Minecraft server written in Rust. It is not a client mod, and it does not run on Paper or Spigot.
 
-You need [Rust](https://rustup.rs) and a Pumpkin server on release `0.2.2+26.3-26.60`. Plugins must be built for the release your server runs.
+You need [Rust](https://rustup.rs) and a Pumpkin server on release `0.3.1+26.4.1-26.70`. Plugins must be built for the release your server runs: for Pumpkin 0.2.2, use version 0.10.1 of this plugin (commit [`057becd`](https://github.com/Joao-Camilo-Mallmann/beautiful-pumpkin-land-claims/tree/057becd)).
 
 ```bash
 git clone https://github.com/Joao-Camilo-Mallmann/beautiful-pumpkin-land-claims
 cd beautiful-pumpkin-land-claims
-cargo build --release --target wasm32-wasip2 -p claims
+cargo build --release --target wasm32-wasip3 -p claims
 ```
 
-1. Copy `target/wasm32-wasip2/release/claims.wasm` to your server's `plugins/` folder.
+1. Copy `target/wasm32-wasip3/release/claims.wasm` to your server's `plugins/` folder.
 2. Optional: copy [`examples/config.toml`](examples/config.toml) to `plugins/data/claims/config.toml`.
-3. Start the server. Pumpkin asks if you want to allow the plugin's permissions, which let it read and write its own data. Type `y`.
+3. Start the server. Pumpkin asks about two permissions, which let the plugin read and write its own data. Type `y` for each one.
 4. Join and type `/claim pa` to get the shovel.
 
 If your server has no interactive console, such as Docker or a hosting panel, Pumpkin skips the plugin instead of asking. Allow it in `pumpkin.toml`:
@@ -90,7 +90,7 @@ If your server has no interactive console, such as Docker or a hosting panel, Pu
 allowed_permissions = ["fs.read.data", "fs.write.data"]
 ```
 
-Tested on an unmodified Pumpkin `0.2.2+26.3-26.60` with bots: borders, previews, creating and deleting claims, friends, TNT, pistons and restarts.
+Tested on an unmodified Pumpkin `0.3.1+26.4.1-26.70` with bots playing the game: 21 scenarios, 227 checks, no failures.
 
 ## More details
 
@@ -161,7 +161,9 @@ Measured on the Minevates test setup with 13 plugins running. With 50 players lo
 cargo test --workspace
 ```
 
-The unit tests cover the rules. On the Minevates server the same code also went through 25 scenarios with bots playing the game, with 295 checks and no failures. Those scripts live [in the Minevates repository](https://github.com/mateusrovedaa/minevates/tree/main/tests/bots).
+The unit tests cover the rules. The plugin also went through 21 scenarios with bots playing the game on an unmodified Pumpkin 0.3.1, with 227 checks and no failures: borders, previews, the shovel, the menu, friends, blocks, chests, animals, fights between players, water, lava, TNT, pistons, survival mode, the Nether, restarts and 40 players at once. Most of the scripts come [from the Minevates repository](https://github.com/mateusrovedaa/minevates/tree/main/tests/bots).
+
+The builds of `clans` and `regions` at hand were for the older plugin API, which Pumpkin 0.3 does not load, so stand-ins that give the same answers took their place.
 
 </details>
 
@@ -170,8 +172,7 @@ The unit tests cover the rules. On the Minevates server the same code also went 
 
 - Minecraft Java only.
 - The example config turns claims on only in the overworld. Without a config, they are allowed in every world.
-- Clan borders need the `clans` plugin from the original collection. Without it, everything else works.
-- On a Pumpkin without the Minevates patches, explosions and pistons are checked against claims in every world instead of only their own. Protection stays on the safe side.
+- Clan borders need the `clans` plugin from the original collection, which has to be built for Pumpkin 0.3 too. Without it, everything else works.
 
 </details>
 
