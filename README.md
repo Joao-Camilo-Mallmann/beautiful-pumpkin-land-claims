@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner.webp" width="100%" alt="A Minecraft village where every plot of land has a colored border on the ground">
+  <img src="docs/images/banner.webp" width="100%" alt="Illustration of a Minecraft village seen from above, with four plots of land outlined by solid, dashed, dotted and striped borders">
 </p>
 
 <h1 align="center">Beautiful Pumpkin Land Claims</h1>
@@ -175,5 +175,7 @@ This is a standalone version of work I did for the DATI server, called Minevates
 - **João Camilo Mallmann** designed the player experience: the borders, the live preview, the shovel, the menu and the confirmations. I had AI write the code, then tested it in game and reworked it until it felt right.
 
 The change was merged into the server in [Minevates pull request 121](https://github.com/mateusrovedaa/minevates/pull/121).
+
+The banner is an AI illustration based on in-game captures. Every other picture is the real game.
 
 Released under the [MIT license](LICENSE). Minevates is a student project with no official ties to the university. Not affiliated with Mojang or Microsoft.
