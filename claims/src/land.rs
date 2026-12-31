@@ -831,12 +831,29 @@ pub fn thrown_from(hand: (f64, f64, f64), pos: (f64, f64, f64), speed: (f64, f64
     false
 }
 
+/// What can flow out of a block.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Fluid {
+    Water,
+    Lava,
+}
+
+/// The fluid a block holds: water and lava themselves, and blocks full of water, which pour as a source does.
+pub fn fluid_in(block: &str, waterlogged: bool) -> Option<Fluid> {
+    match short(block) {
+        "lava" => Some(Fluid::Lava),
+        "water" | "bubble_column" | "kelp" | "kelp_plant" | "seagrass" | "tall_seagrass" => Some(Fluid::Water),
+        _ => waterlogged.then_some(Fluid::Water),
+    }
+}
+
 /// Does the fluid that is about to fill `to`, a place inside a claim, come from outside of it? It comes from the block above
-/// or from one beside. One of those inside with the same fluid could have brought it as well: then it is not refused.
-pub fn flows_in(inside: impl Fn(i32, i32) -> bool, fluid: impl Fn(i32, i32, i32) -> bool, (x, y, z): (i32, i32, i32)) -> bool {
-    let beside = [(1, 0), (-1, 0), (0, 1), (0, -1)].map(|(dx, dz)| (x + dx, z + dz));
-    let from = |within: bool| beside.iter().any(|&(bx, bz)| inside(bx, bz) == within && fluid(bx, y, bz));
-    !fluid(x, y + 1, z) && !from(true) && from(false)
+/// or from one beside. One of those inside with the same fluid could have brought it as well: then it is not refused. Which
+/// fluid it is, Pumpkin does not say: with water and lava near, one that can only come from outside is enough to refuse.
+pub fn flows_in(inside: impl Fn(i32, i32) -> bool, fluid: impl Fn(i32, i32, i32) -> Option<Fluid>, (x, y, z): (i32, i32, i32)) -> bool {
+    let above = fluid(x, y + 1, z);
+    let beside = [(1, 0), (-1, 0), (0, 1), (0, -1)].map(|(dx, dz)| (inside(x + dx, z + dz), fluid(x + dx, y, z + dz)));
+    [Fluid::Water, Fluid::Lava].into_iter().any(|kind| above != Some(kind) && beside.contains(&(false, Some(kind))) && !beside.contains(&(true, Some(kind))))
 }
 
 /// MINEVATES PATCH: the question of `/claim apagar`; the button answers for this claim only.
@@ -1752,16 +1769,32 @@ mod tests {
     #[test]
     fn fluid_is_refused_only_when_it_comes_from_outside() {
         let inside = |x: i32, z: i32| (-5..=5).contains(&x) && (-5..=5).contains(&z);
-        let water = |at: &'static [(i32, i32, i32)]| move |x: i32, y: i32, z: i32| at.contains(&(x, y, z));
+        let refused = |at: &[(i32, i32, i32, Fluid)]| {
+            flows_in(inside, |x, y, z| at.iter().find(|a| (a.0, a.1, a.2) == (x, y, z)).map(|a| a.3), (5, 70, 0))
+        };
+        use Fluid::{Lava, Water};
         // From outside, over the edge
-        assert!(flows_in(inside, water(&[(6, 70, 0)]), (5, 70, 0)));
+        assert!(refused(&[(6, 70, 0, Water)]));
         // The owner's own water, along the edge and falling
-        assert!(!flows_in(inside, water(&[(4, 70, 0)]), (5, 70, 0)));
-        assert!(!flows_in(inside, water(&[(5, 71, 0)]), (5, 70, 0)));
+        assert!(!refused(&[(4, 70, 0, Water)]));
+        assert!(!refused(&[(5, 71, 0, Water)]));
         // Both: the owner's water is already there
-        assert!(!flows_in(inside, water(&[(6, 70, 0), (4, 70, 0)]), (5, 70, 0)));
+        assert!(!refused(&[(6, 70, 0, Water), (4, 70, 0, Water)]));
+        // Lava does not get in because the owner has water there
+        assert!(refused(&[(6, 70, 0, Lava), (4, 70, 0, Water)]));
+        assert!(refused(&[(6, 70, 0, Lava), (5, 71, 0, Water)]));
         // Nothing near is a fluid: not for us to judge
-        assert!(!flows_in(inside, water(&[]), (5, 70, 0)));
+        assert!(!refused(&[]));
+    }
+
+    #[test]
+    fn blocks_full_of_water_pour_too() {
+        assert_eq!(fluid_in("minecraft:water", false), Some(Fluid::Water));
+        assert_eq!(fluid_in("minecraft:lava", false), Some(Fluid::Lava));
+        assert_eq!(fluid_in("minecraft:oak_slab", true), Some(Fluid::Water));
+        assert_eq!(fluid_in("minecraft:kelp", false), Some(Fluid::Water));
+        assert_eq!(fluid_in("minecraft:oak_slab", false), None);
+        assert_eq!(fluid_in("minecraft:lava_cauldron", false), None);
     }
 
     #[test]

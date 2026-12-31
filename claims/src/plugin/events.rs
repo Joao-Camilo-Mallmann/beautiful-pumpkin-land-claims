@@ -439,15 +439,15 @@ async fn on_flow(_server: &Server, e: &BlockFromToEvent) -> bool {
     });
     let Some(claim) = claim else { return false };
     let fluid = |pos: BlockPos| {
-        let name = e.target_world.get_block(pos).name;
-        name.contains("water") || name.contains("lava")
+        let state = pumpkin_plugin_api::world::block_state_to_info(e.target_world.get_block_state_id(pos))?;
+        land::fluid_in(&state.name, state.properties.iter().any(|(k, v)| k == "waterlogged" && v == "true"))
     };
     // Pumpkin 0.3.1 says the place the fluid runs to twice, and not where it comes from: it is looked for around it
     let from = e.from_pos;
     let refused = if (from.x, from.y, from.z) == (to.x, to.y, to.z) {
         land::flows_in(|x, z| claim.covers(x, z), |x, y, z| fluid(BlockPos { x, y, z }), (to.x, to.y, to.z))
     } else {
-        !claim.covers(from.x, from.z) && fluid(from)
+        !claim.covers(from.x, from.z) && fluid(from).is_some()
     };
     if refused {
         debug(&format!("liquido bloqueado na borda: {},{}", to.x, to.z));
@@ -500,7 +500,8 @@ async fn on_spread(_server: &Server, e: &BlockSpreadEvent) -> bool {
     if target.is_none() || target == st.book.at_id(&dim, e.source_pos.x, e.source_pos.z) {
         return false;
     }
-    let fire = e.target_world.get_block(e.source_pos).name.contains("fire");
+    // What is about to be there, and not what it comes from: a fire that burned its own support is gone by now, and spreads
+    let fire = pumpkin_plugin_api::world::get_block_from_state_id(e.new_state_id).is_some_and(|b| b.name.contains("fire"));
     if fire {
         debug(&format!("fogo impedido de entrar no terreno em {},{}", e.target_pos.x, e.target_pos.z));
     }
