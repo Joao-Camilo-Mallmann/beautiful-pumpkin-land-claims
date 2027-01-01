@@ -2,6 +2,7 @@
 //! `land` is plain Rust (claims, trust, claim blocks; unit-tested without a server),
 //! `plugin` is the WASM glue.
 pub mod land;
+pub mod lang;
 /// Names of blocks and items, shared with other plugins (one file, read here too).
 #[path = "../../common/src/names.rs"]
 pub mod names;

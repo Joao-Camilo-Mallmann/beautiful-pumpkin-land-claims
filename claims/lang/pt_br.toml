@@ -1,0 +1,232 @@
+# Portugues do Brasil
+
+thousands = "."
+
+wait = "&eEspere um instante e tente de novo"
+ingame-only = "&cEste comando so funciona dentro do jogo"
+no-claim = "&cFique dentro do seu Terreno primeiro"
+nobody = "&7Ninguem criou Terreno aqui"
+owned-by = "&cEste Terreno pertence a {owner}"
+describe = "&f{owner} &7· tamanho {w}x{d} ({area} blocos) &7x {x1}..{x2} z {z1}..{z2}"
+claim-of = "&eTerreno de {claim}"
+this-claim-of = "&eEste e o Terreno de {claim}"
+deleted = "&aTerreno removido: {claim}"
+reloaded = "&aConfiguracao recarregada"
+not-understood = "&cNao entendi &f/claim {typed}\n &7Veja as opcoes: [[&b/claim|/claim]]"
+too-big-asked = "&cNada foi criado: o maior terreno e de &f{max} x {max}\n &7Veja o maior que cabe aqui: [[&b/claim max|/claim max]]"
+button-hint = "&7Clique: &f{cmd}"
+
+menu = """
+&a&lTerrenos &7| saldo: &f{left} blocos{own}
+ &7Criar: [[&b[Maior possivel]|/claim max|Mostra o maior que cabe aqui antes de criar]] [[&b[Tamanho]|/claim create |20 faz 20 x 20 em volta de voce]] [[&b[Pa]|/claim shovel|Marca os cantos com a Pa de Terreno]]
+ &7Ver: [[&b[Linhas]|/claim show|Liga ou desliga as linhas no chao]] [[&b[Dono]|/claim info|De quem e este terreno e quem pode mexer]] [[&b[Meus]|/claim list|Todos os seus terrenos]]
+ &7Todos os comandos: [[&b/claim help|/claim help|Explica cada comando]]"""
+menu-own = "\n &7Este terreno: [[&b[Amigo]|/claim friend |Deixa alguem construir aqui]] [[&b[Remover]|/claim remove |Tira a permissao de alguem]] [[&b[Apagar]|/claim delete|Apaga este terreno (pergunta antes)]]"
+
+help = """
+&a&lTerreno: so voce mexe na sua area
+&eComece aqui:
+ &f1. &7Va ate a sua base
+ &f2. &7Use [[&b/claim max|/claim max|Clique para usar]] &7e clique em &a[CRIAR]
+ &f3. &7Amigo pode mexer? [[&b/claim friend <nome>|/claim friend |Clique para usar]]
+&7Cada bloco protegido gasta 1 do seu saldo.
+&eMais comandos:
+ [[&b/claim create 20|/claim create |Clique para usar]] &7protege 20 x 20 em volta de voce
+ [[&b/claim shovel|/claim shovel|Clique para usar]] &7pega a pa para marcar os cantos
+ [[&b/claim cancel|/claim cancel|Clique para usar]] &7desiste de criar
+ [[&b/claim show|/claim show|Clique para usar]] &7mostra ou esconde as linhas
+ [[&b/claim info|/claim info|Clique para usar]] &7de quem e, e quem pode mexer
+ [[&b/claim list|/claim list|Clique para usar]] &7seus terrenos e seu saldo
+ [[&b/claim friend <nome> chests|/claim friend |Clique para usar]] &7so abre baus (ou doors: portas)
+ [[&b/claim friend clan|/claim friend clan |Clique para usar]] &7libera o seu cla (ou public: todos)
+ [[&b/claim remove <nome>|/claim remove |Clique para usar]] &7o amigo nao mexe mais
+ [[&b/claim explosions|/claim explosions |Clique para usar]] &7permite ou proibe explosoes
+ [[&b/claim delete|/claim delete|Clique para usar]] &7apaga este terreno (pergunta antes)
+ [[&b/claim delete all|/claim delete all |Clique para usar]] &7apaga todos os seus"""
+
+created = """
+&a&lTerreno criado: {w} x {d}
+ &7Saldo: &f{left} blocos
+ &7So voce constroi aqui. [[&b[DEIXAR UM AMIGO CONSTRUIR]|/claim friend ]]"""
+max-fits = """
+&a&lMaior terreno aqui: {side} x {side}
+ &7Custo: &f{cost} blocos &7(sobram &f{left}&7)
+ &7Limite: &f{limit}
+ &7Previa: &flinha branca no chao
+ [[&a&l[CRIAR]|/claim confirm {code}|Cria o terreno desta previa]]   [[&c[CANCELAR]|/claim cancel]]"""
+limit-own = "outro terreno seu"
+limit-neighbor = "terreno de &e{who}"
+limit-size = "maior tamanho permitido"
+limit-balance = "seu saldo"
+max-blocked = """
+&c&lNao cabe um terreno aqui
+ &7Motivo: &f{why}
+ &7O que fazer: &f{tip}"""
+why-inside-own = "voce ja esta em um terreno seu"
+why-inside = "voce ja esta no terreno de &e{who}"
+why-near-own = "muito perto de outro terreno seu"
+why-near = "muito perto do terreno de &e{who}"
+why-balance = "faltam {n} blocos no seu saldo"
+why-minimum = "seu saldo nao chega ao tamanho minimo"
+why-protected = "o maior que voce pode fazer encosta em uma area protegida do servidor ({id})"
+why-too-many = "voce ja tem o limite de {n} terrenos"
+tip-inside = "va para uma area livre e use &b/claim max"
+tip-near = "afaste-se alguns blocos e use &b/claim max"
+tip-balance = "jogue mais um pouco: voce ganha blocos por tempo online"
+tip-protected = "afaste-se ou crie um menor com &b/claim create <tamanho>"
+tip-too-many = "apague um com &b/claim delete &fou aumente um que ja tem"
+confirm-nothing = "&eNada para confirmar. &7Use [[&b/claim max|/claim max]] &7para ver a previa."
+confirm-old = "&eNada foi criado: este botao e de uma previa antiga.\n &7Use o botao da ultima mensagem, ou [[&b/claim max|/claim max]] &7de novo."
+cancelled = "&eMarcacao cancelada"
+cancelled-delete = "&eCancelado: nada foi apagado."
+cancel-nothing = "&7Nenhuma marcacao ativa"
+
+problem-world = "&cNao e possivel criar Terreno neste mundo"
+problem-narrow = "&cO Terreno precisa ter pelo menos {n} blocos de largura"
+problem-small = "&cO Terreno precisa cobrir pelo menos {n} blocos"
+problem-big = "&cEsse Terreno e grande demais"
+problem-overlaps = "&cIsso invade o Terreno de {who}"
+problem-balance = "&cBlocos de Terreno insuficientes, faltam {n} blocos"
+problem-protected = "&cIsso invade uma area protegida do servidor: &f{id}"
+problem-too-many = "&cNo maximo {n} Terrenos por jogador"
+short-world = "Mundo bloqueado"
+short-narrow = "Minimo de largura: {n}"
+short-small = "Area minima: {n}"
+short-big = "Grande demais"
+short-overlaps = "Invade {who}"
+short-balance = "Faltam {n} blocos"
+short-protected = "Area protegida: {id}"
+short-too-many = "Limite de {n} terrenos"
+
+shovel-name = "&6&lPa de Terreno"
+shovel-lore = "&7Ferramenta exclusiva de terrenos\n&eBotao direito: &fmarcar cantos / redimensionar\n&7Indestrutivel · nao quebra blocos nem causa dano"
+shovel-given = "&aVoce recebeu a Pa de Terreno &7(nao precisa guardar: jogou fora, ela some)"
+shovel-have = "&eVoce ja tem a Pa de Terreno no inventario"
+shovel-wait = "&eAguarde {n}s para pegar outra Pa de Terreno"
+shovel-gone = "&eA Pa de Terreno sumiu. Para pegar outra: &f/claim shovel"
+shovel-no-store = "&7A Pa de Terreno nao pode ser guardada. Para se livrar dela, jogue fora"
+shovel-no-break = "&7A Pa de Terreno nao quebra blocos"
+shovel-no-damage = "&7A Pa de Terreno nao causa dano"
+shovel-old = "&eEsta pa nao marca mais terreno. Pegue a certa com &f/claim shovel"
+hand-full = "&cDeixe a mao principal vazia para receber a Pa de Terreno"
+border-hit = "&eA linha do terreno nao quebra enquanto esta aparecendo"
+corner-first = "&ePrimeiro canto {x}, {z} &7· ande para ver a previa e clique no canto oposto (/claim cancel desfaz)"
+corner-move = "&eClique onde este canto deve ficar (ande para ver a previa) &7· /claim cancel para desistir"
+resized = "&aTerreno redimensionado &7· blocos de Terreno restantes &f{left}"
+resize-gone = "&eRedimensionamento cancelado (terreno nao existe mais)"
+resize-world = "&eRedimensionamento cancelado (voce mudou de mundo)"
+resize-not-owner = "&cVoce nao e mais o dono deste Terreno"
+
+borders-on = """
+&aLinhas dos terrenos ligadas
+ &bLinha inteira: &fseu
+ &9Tracejada: &fdo seu cla
+ &ePontilhada: &fde amigo
+ &6Zebrada com preto: &fde outro jogador
+ &7Para desligar: [[&b/claim show|/claim show]]"""
+borders-off = "&eLinhas dos terrenos desligadas &7(com a Pa de Terreno na mao elas continuam)"
+borders-disabled = "&eAs linhas dos terrenos estao desligadas neste servidor"
+
+friend-usage = """
+&eComo usar: &f/claim friend <nome>
+ &7So baus: &f/claim friend <nome> chests
+ &7So portas e botoes: &f/claim friend <nome> doors
+ &7Seu cla inteiro: &f/claim friend clan"""
+remove-usage = "&eComo usar: &f/claim remove <nome>\n &7Tirar todo mundo: &f/claim remove all"
+name-usage = "&eUso: &f/claim {verb} <nome|clan|public>"
+can-build = "&a{who} pode construir e usar tudo"
+can-chests = "&a{who} pode abrir baus"
+can-doors = "&a{who} pode usar portas, botoes e camas"
+clan-members = "O seu cla"
+friend-removed = "&aPermissao removida: {who}"
+friends-cleared = "&aAgora ninguem mais tem permissao aqui"
+
+info = """
+&a&lTerreno de {owner}
+ &7Tamanho: &f{w} x {d} &7({area} blocos)
+ &7De &f{x1}, {z1} &7ate &f{x2}, {z2}"""
+info-build = "\n &7Podem construir: &f{names}"
+info-chests = "\n &7Podem abrir baus: &f{names}"
+info-doors = "\n &7Podem usar portas: &f{names}"
+info-alone = "\n &7Ninguem alem do dono pode mexer aqui"
+info-explosions = "\n &eExplosoes quebram blocos aqui"
+list = "&a&lSeus terrenos: {n}\n &7Saldo: &f{left} &7blocos livres, &f{used} &7em uso"
+list-line = "\n &b{w} x {d} &7perto de &f{x}, {z}"
+list-world = " &7em {world}"
+explosions-on = "&aExplosoes neste Terreno: permitidas"
+explosions-off = "&aExplosoes neste Terreno: bloqueadas"
+
+delete-ask = """
+&eApagar este terreno de {w} x {d}?
+ &7O que foi construido fica, mas qualquer um vai poder mexer.
+ &7Voce recebe &f{area} &7blocos de volta.
+ [[&c&l[CONFIRMAR]|/claim delete confirm {id}|Apaga este terreno]]   [[&f[CANCELAR]|/claim cancel|Deixa o terreno como esta]]"""
+delete-expired = "&eNada foi apagado: esta pergunta nao vale mais.\n &7Pergunte de novo: [[&b/claim delete|/claim delete]]"
+delete-left = "&eNada foi apagado: voce saiu do terreno da pergunta.\n &7Volte para ele, ou use [[&b/claim delete|/claim delete]] &7no terreno certo."
+delete-changed = "&eNada foi apagado: o terreno mudou de tamanho depois da pergunta.\n &7Pergunte de novo: [[&b/claim delete|/claim delete]]"
+delete-all-none = "&eVoce nao tem nenhum terreno."
+delete-all-ask = """
+&c&lApagar todos os seus terrenos ({n})?
+ &7Nao da para desfazer. Para confirmar, digite:
+ [[&b/claim delete all confirm|/claim delete all confirm |Escreve no chat; voce aperta Enter]]"""
+delete-all-type = "&eIsso remove todos os seus Terrenos. Digite &f/claim delete all confirm"
+delete-all-done = "&aRemovidos {n} Terrenos"
+
+bar-mine = "&b[Seu] &fSeu terreno{tag}{size}{balance}"
+bar-clan = "&9[Cla{tag}&9] &fTerreno de {owner}{access}{size}{admin}"
+bar-friend = "&e[Amigo] &fTerreno de {owner}{tag}{size}{admin}"
+bar-other = "&6[Outro] &fTerreno de {owner}{tag}{access}{size}{admin}"
+bar-balance = " &7| Saldo: &f{left}"
+bar-access = " &7(acesso)"
+bar-preview = "&ePrevia: &f{w}x{d} &7({area} blocos) | {status} &7| /claim cancel"
+bar-preview-ok = "&bOK &7| Restam &f{left}"
+bar-free-fits = "&bArea livre &7| &eCabe um terreno de &f{side}x{side} &7(/claim max) | Saldo: &f{left}"
+bar-free-neighbor = "&eArea livre &7| &6Vizinho ({who}) impede terreno aqui"
+bar-free-problem = "&eArea livre &7| &6{why}"
+bar-left = "&7Saiu do terreno (area livre)"
+no-fighting = "&cProibido lutar em Terreno com dono"
+
+peaceful-deny = "&a☮ Territorio pacifico do [{tag}]: &cgriefing aqui e punido"
+peaceful-enter = "&a☮ Voce entrou no territorio pacifico do clan [{tag}]. &7Este clan nao compete: griefing aqui e punido."
+peaceful-bar = "&a☮ Territorio pacifico do [{tag}]"
+alert = "&c[Alerta] &f{text}"
+alert-peaceful = "{name} tentou mexer no territorio pacifico do [{tag}] ({world} {x} {z})"
+
+staff-ignoring-on = "&eIgnorando Terrenos: ligado"
+staff-ignoring-off = "&eIgnorando Terrenos: desligado"
+staff-blocks-usage = "&eUso: &f/adjustclaimblocks <jogador> <±quantidade>"
+staff-blocks = "&a{who}: blocos de Terreno restantes &f{left}"
+staff-no-player = "&cNenhum jogador chamado {who}"
+staff-not-online = "&cNenhum jogador online chamado {who}"
+staff-transferred = "&aO Terreno agora pertence a {who}"
+
+pen-full = "&cCurral cheio: limite de {n} {animals} por área"
+animals = "animais"
+animal-cow = "vacas"
+animal-mooshroom = "coguvacas"
+animal-sheep = "ovelhas"
+animal-pig = "porcos"
+animal-chicken = "galinhas"
+animal-rabbit = "coelhos"
+animal-horse = "cavalos"
+animal-donkey = "burros"
+animal-mule = "mulas"
+animal-llama = "lhamas"
+animal-trader_llama = "lhamas"
+animal-goat = "cabras"
+animal-camel = "camelos"
+animal-turtle = "tartarugas"
+animal-fox = "raposas"
+animal-wolf = "lobos"
+animal-cat = "gatos"
+animal-ocelot = "jaguatiricas"
+animal-panda = "pandas"
+animal-bee = "abelhas"
+animal-frog = "sapos"
+animal-axolotl = "axolotes"
+animal-armadillo = "tatus"
+animal-sniffer = "farejadores"
+animal-strider = "striders"
+animal-hoglin = "hoglins"
+animal-parrot = "papagaios"
+animal-polar_bear = "ursos polares"

@@ -1,0 +1,246 @@
+# English. Every text a player reads; the other languages fall back to this one.
+# {name} is filled in by the plugin. & and a letter is a color. [[text|/command|what it does]] is a button, and a command
+# that ends in a space goes to the chat box instead of running.
+
+thousands = ","
+
+# Answers to commands
+wait = "&eWait a moment and try again"
+ingame-only = "&cThis command only works in the game"
+no-claim = "&cStand inside your claim first"
+nobody = "&7Nobody has claimed this land"
+owned-by = "&cThis land belongs to {owner}"
+describe = "&f{owner} &7· size {w}x{d} ({area} blocks) &7x {x1}..{x2} z {z1}..{z2}"
+claim-of = "&eClaim of {claim}"
+this-claim-of = "&eThis is the claim of {claim}"
+deleted = "&aClaim deleted: {claim}"
+reloaded = "&aConfiguration reloaded"
+not-understood = "&cI do not understand &f/claim {typed}\n &7See the options: [[&b/claim|/claim]]"
+too-big-asked = "&cNothing was created: the biggest claim is &f{max} x {max}\n &7See the biggest one that fits here: [[&b/claim max|/claim max]]"
+button-hint = "&7Click: &f{cmd}"
+
+menu = """
+&a&lClaims &7| balance: &f{left} blocks{own}
+ &7Create: [[&b[Biggest here]|/claim max|Shows the biggest claim that fits here before making it]] [[&b[Size]|/claim create |20 makes 20 x 20 around you]] [[&b[Shovel]|/claim shovel|Mark the corners with the Claim Shovel]]
+ &7See: [[&b[Borders]|/claim show|Turns the borders on the ground on or off]] [[&b[Owner]|/claim info|Whose claim this is and who can build]] [[&b[Mine]|/claim list|All of your claims]]
+ &7All commands: [[&b/claim help|/claim help|Explains every command]]"""
+menu-own = "\n &7This claim: [[&b[Friend]|/claim friend |Lets somebody build here]] [[&b[Remove]|/claim remove |Takes somebody's permission back]] [[&b[Delete]|/claim delete|Deletes this claim (asks first)]]"
+
+help = """
+&a&lClaims: only you can change your area
+&eStart here:
+ &f1. &7Go to your base
+ &f2. &7Use [[&b/claim max|/claim max|Click to use]] &7and click &a[CREATE]
+ &f3. &7Should a friend build too? [[&b/claim friend <name>|/claim friend |Click to use]]
+&7Every protected block costs 1 of your balance.
+&eMore commands:
+ [[&b/claim create 20|/claim create |Click to use]] &7protects 20 x 20 around you
+ [[&b/claim shovel|/claim shovel|Click to use]] &7gives you the shovel to mark corners
+ [[&b/claim cancel|/claim cancel|Click to use]] &7gives up on creating
+ [[&b/claim show|/claim show|Click to use]] &7shows or hides the borders
+ [[&b/claim info|/claim info|Click to use]] &7whose it is, and who can build
+ [[&b/claim list|/claim list|Click to use]] &7your claims and your balance
+ [[&b/claim friend <name> chests|/claim friend |Click to use]] &7only opens chests (or doors)
+ [[&b/claim friend clan|/claim friend clan |Click to use]] &7lets your clan build (or public)
+ [[&b/claim remove <name>|/claim remove |Click to use]] &7the friend can not build anymore
+ [[&b/claim explosions|/claim explosions |Click to use]] &7allows or blocks explosions
+ [[&b/claim delete|/claim delete|Click to use]] &7deletes this claim (asks first)
+ [[&b/claim delete all|/claim delete all |Click to use]] &7deletes all of yours"""
+
+# Creating
+created = """
+&a&lClaim created: {w} x {d}
+ &7Balance: &f{left} blocks
+ &7Only you can build here. [[&b[LET A FRIEND BUILD]|/claim friend ]]"""
+max-fits = """
+&a&lBiggest claim here: {side} x {side}
+ &7Cost: &f{cost} blocks &7(&f{left}&7 left)
+ &7Limit: &f{limit}
+ &7Preview: &fwhite line on the ground
+ [[&a&l[CREATE]|/claim confirm {code}|Creates the claim of this preview]]   [[&c[CANCEL]|/claim cancel]]"""
+limit-own = "another claim of yours"
+limit-neighbor = "the claim of &e{who}"
+limit-size = "the biggest size allowed"
+limit-balance = "your balance"
+max-blocked = """
+&c&lNo claim fits here
+ &7Why: &f{why}
+ &7What to do: &f{tip}"""
+why-inside-own = "you are already inside a claim of yours"
+why-inside = "you are already inside the claim of &e{who}"
+why-near-own = "too close to another claim of yours"
+why-near = "too close to the claim of &e{who}"
+why-balance = "your balance is {n} blocks short"
+why-minimum = "your balance does not reach the smallest size"
+why-protected = "the biggest one you can make touches an area protected by the server ({id})"
+why-too-many = "you already have the limit of {n} claims"
+tip-inside = "go to free land and use &b/claim max"
+tip-near = "move a few blocks away and use &b/claim max"
+tip-balance = "play a little longer: you earn blocks for time online"
+tip-protected = "move away or make a smaller one with &b/claim create <size>"
+tip-too-many = "delete one with &b/claim delete &for make one of yours bigger"
+confirm-nothing = "&eNothing to confirm. &7Use [[&b/claim max|/claim max]] &7to see the preview."
+confirm-old = "&eNothing was created: this button belongs to an old preview.\n &7Use the button of the last message, or [[&b/claim max|/claim max]] &7again."
+cancelled = "&eMarking cancelled"
+cancelled-delete = "&eCancelled: nothing was deleted."
+cancel-nothing = "&7There is nothing to cancel"
+
+# Why a claim can not be made, and the same in short for the bar above the hearts
+problem-world = "&cYou can not claim land in this world"
+problem-narrow = "&cThe claim has to be at least {n} blocks wide"
+problem-small = "&cThe claim has to cover at least {n} blocks"
+problem-big = "&cThat claim is too big"
+problem-overlaps = "&cThat overlaps the claim of {who}"
+problem-balance = "&cNot enough claim blocks: {n} short"
+problem-protected = "&cThat overlaps an area protected by the server: &f{id}"
+problem-too-many = "&cAt most {n} claims per player"
+short-world = "World not allowed"
+short-narrow = "Smallest width: {n}"
+short-small = "Smallest area: {n}"
+short-big = "Too big"
+short-overlaps = "Overlaps {who}"
+short-balance = "{n} blocks short"
+short-protected = "Protected area: {id}"
+short-too-many = "Limit of {n} claims"
+
+# The shovel
+shovel-name = "&6&lClaim Shovel"
+shovel-lore = "&7Only for claims\n&eRight click: &fmark corners / resize\n&7Unbreakable · breaks no blocks, deals no damage"
+shovel-given = "&aYou received the Claim Shovel &7(no need to keep it: throw it away and it is gone)"
+shovel-have = "&eYou already have the Claim Shovel in your inventory"
+shovel-wait = "&eWait {n}s to get another Claim Shovel"
+shovel-gone = "&eThe Claim Shovel is gone. To get another: &f/claim shovel"
+shovel-no-store = "&7The Claim Shovel can not be stored. To get rid of it, throw it away"
+shovel-no-break = "&7The Claim Shovel does not break blocks"
+shovel-no-damage = "&7The Claim Shovel deals no damage"
+shovel-old = "&eThis shovel does not mark claims anymore. Get the right one with &f/claim shovel"
+hand-full = "&cEmpty your main hand to receive the Claim Shovel"
+border-hit = "&eThe border does not break while it is showing"
+corner-first = "&eFirst corner {x}, {z} &7· walk to see the preview and click the opposite corner (/claim cancel gives up)"
+corner-move = "&eClick where this corner should go (walk to see the preview) &7· /claim cancel gives up"
+resized = "&aClaim resized &7· claim blocks left &f{left}"
+resize-gone = "&eResizing cancelled (the claim does not exist anymore)"
+resize-world = "&eResizing cancelled (you changed worlds)"
+resize-not-owner = "&cYou are not the owner of this claim anymore"
+
+# Borders
+borders-on = """
+&aClaim borders on
+ &bSolid: &fyours
+ &9Dashed: &fyour clan's
+ &eDotted: &fa friend's
+ &6Striped with black: &fsomebody else's
+ &7To turn them off: [[&b/claim show|/claim show]]"""
+borders-off = "&eClaim borders off &7(they still show with the Claim Shovel in your hand)"
+borders-disabled = "&eClaim borders are switched off on this server"
+
+# Friends
+friend-usage = """
+&eHow to use: &f/claim friend <name>
+ &7Only chests: &f/claim friend <name> chests
+ &7Only doors and buttons: &f/claim friend <name> doors
+ &7Your whole clan: &f/claim friend clan"""
+remove-usage = "&eHow to use: &f/claim remove <name>\n &7Remove everybody: &f/claim remove all"
+name-usage = "&eUsage: &f/claim {verb} <name|clan|public>"
+can-build = "&a{who} can build and use everything"
+can-chests = "&a{who} can open chests"
+can-doors = "&a{who} can use doors, buttons and beds"
+clan-members = "Your clan"
+friend-removed = "&aPermission removed: {who}"
+friends-cleared = "&aNobody else has permission here now"
+
+# Information
+info = """
+&a&lClaim of {owner}
+ &7Size: &f{w} x {d} &7({area} blocks)
+ &7From &f{x1}, {z1} &7to &f{x2}, {z2}"""
+info-build = "\n &7Can build: &f{names}"
+info-chests = "\n &7Can open chests: &f{names}"
+info-doors = "\n &7Can use doors: &f{names}"
+info-alone = "\n &7Nobody but the owner can change things here"
+info-explosions = "\n &eExplosions break blocks here"
+list = "&a&lYour claims: {n}\n &7Balance: &f{left} &7free blocks, &f{used} &7in use"
+list-line = "\n &b{w} x {d} &7near &f{x}, {z}"
+list-world = " &7in {world}"
+explosions-on = "&aExplosions in this claim: allowed"
+explosions-off = "&aExplosions in this claim: blocked"
+
+# Deleting
+delete-ask = """
+&eDelete this claim of {w} x {d}?
+ &7What was built stays, but anybody will be able to change it.
+ &7You get &f{area} &7blocks back.
+ [[&c&l[CONFIRM]|/claim delete confirm {id}|Deletes this claim]]   [[&f[CANCEL]|/claim cancel|Leaves the claim as it is]]"""
+delete-expired = "&eNothing was deleted: this question does not count anymore.\n &7Ask again: [[&b/claim delete|/claim delete]]"
+delete-left = "&eNothing was deleted: you left the claim of the question.\n &7Go back to it, or use [[&b/claim delete|/claim delete]] &7in the right claim."
+delete-changed = "&eNothing was deleted: the claim changed size after the question.\n &7Ask again: [[&b/claim delete|/claim delete]]"
+delete-all-none = "&eYou do not have any claims."
+delete-all-ask = """
+&c&lDelete all of your claims ({n})?
+ &7This can not be undone. To confirm, type:
+ [[&b/claim delete all confirm|/claim delete all confirm |Writes it in the chat; you press Enter]]"""
+delete-all-type = "&eThis deletes all of your claims. Type &f/claim delete all confirm"
+delete-all-done = "&a{n} claims deleted"
+
+# The bar above the hearts
+bar-mine = "&b[Yours] &fYour claim{tag}{size}{balance}"
+bar-clan = "&9[Clan{tag}&9] &fClaim of {owner}{access}{size}{admin}"
+bar-friend = "&e[Friend] &fClaim of {owner}{tag}{size}{admin}"
+bar-other = "&6[Other] &fClaim of {owner}{tag}{access}{size}{admin}"
+bar-balance = " &7| Balance: &f{left}"
+bar-access = " &7(access)"
+bar-preview = "&ePreview: &f{w}x{d} &7({area} blocks) | {status} &7| /claim cancel"
+bar-preview-ok = "&bOK &7| &f{left} &7left"
+bar-free-fits = "&bFree land &7| &eA claim of &f{side}x{side}&e fits &7(/claim max) | Balance: &f{left}"
+bar-free-neighbor = "&eFree land &7| &6A neighbor ({who}) is too close for a claim here"
+bar-free-problem = "&eFree land &7| &6{why}"
+bar-left = "&7You left the claim (free land)"
+no-fighting = "&cNo fighting on claimed land"
+
+# Clans that do not compete
+peaceful-deny = "&a☮ Peaceful land of [{tag}]: &cgriefing here is punished"
+peaceful-enter = "&a☮ You entered the peaceful land of the clan [{tag}]. &7This clan does not compete: griefing here is punished."
+peaceful-bar = "&a☮ Peaceful land of [{tag}]"
+alert = "&c[Alert] &f{text}"
+alert-peaceful = "{name} tried to change something on the peaceful land of [{tag}] ({world} {x} {z})"
+
+# Staff
+staff-ignoring-on = "&eIgnoring claims: on"
+staff-ignoring-off = "&eIgnoring claims: off"
+staff-blocks-usage = "&eUsage: &f/adjustclaimblocks <player> <±amount>"
+staff-blocks = "&a{who}: claim blocks left &f{left}"
+staff-no-player = "&cNo player called {who}"
+staff-not-online = "&cNo player online called {who}"
+staff-transferred = "&aThe claim now belongs to {who}"
+
+# Animal pens
+pen-full = "&cThe pen is full: limit of {n} {animals} per area"
+animals = "animals"
+animal-cow = "cows"
+animal-mooshroom = "mooshrooms"
+animal-sheep = "sheep"
+animal-pig = "pigs"
+animal-chicken = "chickens"
+animal-rabbit = "rabbits"
+animal-horse = "horses"
+animal-donkey = "donkeys"
+animal-mule = "mules"
+animal-llama = "llamas"
+animal-trader_llama = "llamas"
+animal-goat = "goats"
+animal-camel = "camels"
+animal-turtle = "turtles"
+animal-fox = "foxes"
+animal-wolf = "wolves"
+animal-cat = "cats"
+animal-ocelot = "ocelots"
+animal-panda = "pandas"
+animal-bee = "bees"
+animal-frog = "frogs"
+animal-axolotl = "axolotls"
+animal-armadillo = "armadillos"
+animal-sniffer = "sniffers"
+animal-strider = "striders"
+animal-hoglin = "hoglins"
+animal-parrot = "parrots"
+animal-polar_bear = "polar bears"

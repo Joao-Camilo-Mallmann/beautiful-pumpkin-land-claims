@@ -10,9 +10,10 @@ use pumpkin_plugin_api::world::World;
 use pumpkin_plugin_api::Server;
 
 use crate::land::{self, Claim, Ground, Problem};
+use crate::lang::Lang;
 
 use super::tool::holding_exclusive_shovel;
-use super::{ClanFor, Session, State, clan_stale, clan_tag, free, key, refresh_clans, save, short_problem, tr, try_lock};
+use super::{ClanFor, Session, State, Alert, clan_stale, clan_tag, free, key, lang_of, refresh_clans, save, say_bar, short_problem, try_lock};
 
 /// MINEVATES PATCH: how far the line of a neighbor, of a pinned claim and of a preview is drawn.
 const NEAR_DIST: i32 = 32;
@@ -50,7 +51,7 @@ fn inspect_claim_fields(
 
 /// MINEVATES PATCH: format action bar with explicit role label, owner name, clan tag, and colorblind-safe palette.
 fn format_claim_bar(
-    th: bool,
+    l: &Lang,
     rel: Relation,
     owner_name: &str,
     owner_tag: Option<&str>,
@@ -59,30 +60,21 @@ fn format_claim_bar(
     balance: Option<i64>,
     ignoring: bool,
 ) -> String {
-    let tag_suffix = owner_tag
-        .filter(|t| !t.is_empty())
-        .map_or_else(String::new, |t| format!(" &7[{t}&7]"));
-    let dim_suffix = dims.map_or_else(String::new, |(w, d)| format!(" &7({w}x{d})"));
-    let access_suffix = if has_access { " &7(acesso)" } else { "" };
-    let admin_suffix = if ignoring && rel != Relation::Mine { " &c[Admin]" } else { "" };
+    let none = String::new;
+    let clan = owner_tag.filter(|t| !t.is_empty());
+    let tag = match rel {
+        Relation::Clan => clan.map_or_else(none, |t| format!(" {t}")),
+        _ => clan.map_or_else(none, |t| format!(" &7[{t}&7]")),
+    };
+    let size = dims.map_or_else(none, |(w, d)| format!(" &7({w}x{d})"));
+    let access = if has_access { l.s("bar-access") } else { none() };
+    let admin = if ignoring { " &c[Admin]" } else { "" };
+    let balance = balance.map_or_else(none, |left| l.t("bar-balance", &[("left", &l.num(left))]));
     match rel {
-        Relation::Mine => {
-            let bal = balance.map_or_else(String::new, |left| format!(" &7| Saldo: &f{}", land::thousands(left)));
-            format!("&b[Seu] &f{}{tag_suffix}{dim_suffix}{bal}", tr(th, "ที่ดินของคุณ", "Seu terreno"))
-        }
-        Relation::Clan => {
-            let prefix = match owner_tag.filter(|t| !t.is_empty()) {
-                Some(t) => format!("&9[Cla {t}&9] &f"),
-                None => "&9[Cla] &f".to_owned(),
-            };
-            format!("{prefix}{} {owner_name}{access_suffix}{dim_suffix}{admin_suffix}", tr(th, "ที่ดินของ", "Terreno de"))
-        }
-        Relation::Trusted => {
-            format!("&e[Amigo] &f{} {owner_name}{tag_suffix}{dim_suffix}{admin_suffix}", tr(th, "ที่ดินของ", "Terreno de"))
-        }
-        Relation::Other => {
-            format!("&6[Outro] &f{} {owner_name}{tag_suffix}{access_suffix}{dim_suffix}{admin_suffix}", tr(th, "ที่ดินของ", "Terreno de"))
-        }
+        Relation::Mine => l.t("bar-mine", &[("tag", &tag), ("size", &size), ("balance", &balance)]),
+        Relation::Clan => l.t("bar-clan", &[("owner", &owner_name), ("tag", &tag), ("access", &access), ("size", &size), ("admin", &admin)]),
+        Relation::Trusted => l.t("bar-friend", &[("owner", &owner_name), ("tag", &tag), ("size", &size), ("admin", &admin)]),
+        Relation::Other => l.t("bar-other", &[("owner", &owner_name), ("tag", &tag), ("access", &access), ("size", &size), ("admin", &admin)]),
     }
 }
 
@@ -533,7 +525,7 @@ fn questions(players: &[Player], holding: &[bool]) -> Option<(Vec<String>, bool)
 }
 
 /// The turn itself, in one piece. Returns the alerts for the staff.
-fn draw(server: &Server, players: &[Player], holding: &[bool], pacificos: Option<Vec<land::Pacifico>>) -> Vec<String> {
+fn draw(server: &Server, players: &[Player], holding: &[bool], pacificos: Option<Vec<land::Pacifico>>) -> Vec<Alert> {
     let Some(mut guard) = try_lock() else { return Vec::new() };
     let Some(st) = guard.as_mut() else { return Vec::new() };
     if let Some(list) = pacificos {
@@ -548,7 +540,6 @@ fn draw(server: &Server, players: &[Player], holding: &[bool], pacificos: Option
         super::events::pacificos_tick(st, players);
     }
     let now = c::now_secs();
-    let th = st.cfg.thai();
     let view_radius = st.cfg.view_radius;
     let adjacent_margin = st.cfg.adjacent_margin;
     // MINEVATES PATCH: `claim-lines = false` switches every drawing off, the centre marks too
@@ -668,6 +659,7 @@ fn draw(server: &Server, players: &[Player], holding: &[bool], pacificos: Option
         let mut hud_text: Option<String> = None;
 
         if holding_tool {
+            let l = &lang_of(Some(p));
             let left = free(st, &k);
             let (first_pt, resize_pt) = st
                 .sessions
@@ -702,10 +694,10 @@ fn draw(server: &Server, players: &[Player], holding: &[bool], pacificos: Option
                     }
                 }
                 let status = match &pv.problem {
-                    None => format!("&bOK &7| {} &f{}", tr(th, "เหลือ", "Restam"), left - pv.cost),
-                    Some(err) => format!("&6{}", short_problem(th, err)),
+                    None => l.t("bar-preview-ok", &[("left", &l.num(left - pv.cost))]),
+                    Some(err) => format!("&6{}", short_problem(l, err)),
                 };
-                hud_text = Some(format!("&ePrevia: &f{}x{} &7({} {}) | {status} &7| /claim cancelar", pv.width, pv.depth, pv.area, tr(th, "บล็อก", "blocos")));
+                hud_text = Some(l.t("bar-preview", &[("w", &pv.width), ("d", &pv.depth), ("area", &l.num(pv.area)), ("status", &status)]));
             } else if let Some((owner, owner_name, w, d, direct_lvl, clan_lvl, public_lvl)) = current_idx.and_then(|i| st.book.claims.get(i)).map(|cl| {
                 (
                     cl.owner.clone(),
@@ -719,7 +711,7 @@ fn draw(server: &Server, players: &[Player], holding: &[bool], pacificos: Option
             }) {
                 let (rel, owner_tag, has_access) = inspect_claim_fields(st, &k, &owner, direct_lvl, clan_lvl, public_lvl);
                 hud_text = Some(format_claim_bar(
-                    th,
+                    l,
                     rel,
                     &owner_name,
                     owner_tag.as_deref(),
@@ -744,9 +736,9 @@ fn draw(server: &Server, players: &[Player], holding: &[bool], pacificos: Option
                     r
                 });
                 hud_text = Some(match res {
-                    Ok(ms) => format!("&bArea livre &7| &eCabe um terreno de &f{0}x{0} &7(/claim max) | Saldo: &f{1}", ms.side, land::thousands(left)),
-                    Err(Problem::Overlaps(who)) => format!("&eArea livre &7| &6Vizinho ({who}) impede terreno aqui"),
-                    Err(e) => format!("&eArea livre &7| &6{}", short_problem(th, &e)),
+                    Ok(ms) => l.t("bar-free-fits", &[("side", &ms.side), ("left", &l.num(left))]),
+                    Err(Problem::Overlaps(who)) => l.t("bar-free-neighbor", &[("who", &who)]),
+                    Err(e) => l.t("bar-free-problem", &[("why", &short_problem(l, &e))]),
                 });
             }
         } else {
@@ -773,10 +765,10 @@ fn draw(server: &Server, players: &[Player], holding: &[bool], pacificos: Option
                     )
                 }) {
                     let (rel, owner_tag, has_access) = inspect_claim_fields(st, &k, &owner, direct_lvl, clan_lvl, public_lvl);
-                    let bar = format_claim_bar(th, rel, &owner_name, owner_tag.as_deref(), has_access, None, None, ignoring);
+                    let bar = format_claim_bar(&lang_of(Some(p)), rel, &owner_name, owner_tag.as_deref(), has_access, None, None, ignoring);
                     c::action_bar(p, &bar);
                 } else if changed_from.is_some() {
-                    c::action_bar(p, tr(th, "&7ออกจากที่ดินแล้ว", "&7Saiu do terreno (area livre)"));
+                    say_bar(p, "bar-left");
                 }
             }
         }
@@ -833,7 +825,7 @@ fn draw(server: &Server, players: &[Player], holding: &[bool], pacificos: Option
                 None => "em area livre".to_owned(),
             };
             super::debug(&format!(
-                "{} em {x},{y},{z} {here}; mostrando {total_draw} terreno(s), {} blocos de vidro (pa na mao: {}, /claim ver: {})",
+                "{} em {x},{y},{z} {here}; mostrando {total_draw} terreno(s), {} blocos de vidro (pa na mao: {}, /claim show: {})",
                 p.get_name(),
                 border.values().filter(|&&id| id != st.border_base).count(),
                 if holding_tool { "sim" } else { "nao" },
@@ -925,5 +917,5 @@ fn draw(server: &Server, players: &[Player], holding: &[bool], pacificos: Option
             let _ = save(st);
         }
     }
-    std::mem::take(&mut st.alertas).into_iter().map(|(_, text)| text).collect()
+    std::mem::take(&mut st.alertas)
 }

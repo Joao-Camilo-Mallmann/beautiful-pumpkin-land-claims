@@ -11,6 +11,7 @@ use pumpkin_plugin_api::scheduler::schedule_repeating_task;
 use pumpkin_plugin_api::{Context, Plugin, PluginMetadata, register_plugin};
 
 use crate::land::{self, Book, Claim, Config, Ledger, Problem};
+use crate::lang::{Lang, Langs};
 
 mod commands;
 mod events;
@@ -22,7 +23,7 @@ pub(super) const NS: &str = "claims";
 pub(super) const PREFIX: &str = "&8[&bClaims&8]&r ";
 pub(super) const ADMIN_VERBS: &[&str] = &["deleteclaim", "ignoreclaims", "adjustclaimblocks", "transferclaim"];
 
-/// MINEVATES PATCH: the claim `/claim max` is showing on the ground, waiting for `/claim confirmar`.
+/// MINEVATES PATCH: the claim `/claim max` is showing on the ground, waiting for `/claim confirm`.
 pub(super) struct Pending {
     pub(super) dim: String,
     /// x1, z1, x2, z2
@@ -37,7 +38,7 @@ pub(super) struct Session {
     /// Claim being resized and the corner that stays.
     pub(super) resize: Option<(u64, (i32, i32))>,
     pub(super) pending: Option<Pending>,
-    /// MINEVATES PATCH: the claim `/claim apagar` asked about, and until when the answer counts.
+    /// MINEVATES PATCH: the claim `/claim delete` asked about, and until when the answer counts.
     /// With the corners it had then: a claim made bigger since is not the one the player agreed to delete.
     pub(super) deleting: Option<(u64, (i32, i32, i32, i32), u64)>,
     /// MINEVATES PATCH: claim IDs pinned for 20 s after explicit actions (`/claim`, `/claiminfo`), never by the shovel.
@@ -46,7 +47,7 @@ pub(super) struct Session {
     pub(super) center_marks: HashMap<(i32, i32, i32), u16>,
     /// MINEVATES PATCH: suppress re-sending a broken/clicked center block for a few seconds.
     pub(super) suppressed_centers: HashMap<(i32, i32, i32), u64>,
-    /// MINEVATES PATCH: manual `/claim ver` toggle to keep nearby claim radar active without holding the shovel.
+    /// MINEVATES PATCH: manual `/claim show` toggle to keep nearby claim radar active without holding the shovel.
     /// `None` = the player never chose, `border-always` decides.
     pub(super) radar_on: Option<bool>,
     /// MINEVATES PATCH: where the player was on the last tick, and when to send every border block again: after
@@ -132,10 +133,42 @@ pub(super) struct State {
     pub(super) pacificos: Vec<land::Pacifico>,
     /// Player key to the peaceful clan whose land they stand on (for the warning on entering).
     pub(super) vistos: HashMap<String, Option<String>>,
-    /// Griefing tries on peaceful land, for the staff: (player key, text). Sent from the tick.
-    pub(super) alertas: Vec<(String, String)>,
+    /// Griefing tries on peaceful land, for the staff. Sent from the tick.
+    pub(super) alertas: Vec<Alert>,
     /// Player key to the second of their last alert (one per 30 s).
     pub(super) alertado: HashMap<String, u64>,
+}
+
+/// Who tried to change something on peaceful land, and where: each one of the staff reads it in their language.
+pub(super) struct Alert {
+    pub(super) name: String,
+    pub(super) tag: String,
+    pub(super) world: String,
+    pub(super) x: i32,
+    pub(super) z: i32,
+}
+
+impl Alert {
+    pub(super) fn text(&self, l: &Lang) -> String {
+        l.t("alert-peaceful", &[("name", &self.name), ("tag", &self.tag), ("world", &self.world), ("x", &self.x), ("z", &self.z)])
+    }
+}
+
+/// The languages. Apart from `STATE`, so that any handler can say something in the right one. Locked only inside `lang_of`
+/// and `load`.
+static LANGS: Mutex<Option<Langs>> = Mutex::new(None);
+
+/// The language of a player, or of the server: for the console and the other plugins.
+pub(super) fn lang_of(p: Option<&Player>) -> Lang {
+    let locale = p.map(Player::get_locale);
+    let mut guard = LANGS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let langs = guard.get_or_insert_with(|| Langs::new("auto", &[]).0);
+    locale.map_or_else(|| langs.server(), |locale| langs.of(&locale))
+}
+
+/// A short text above the hearts, in the language of the player.
+pub(super) fn say_bar(p: &Player, text: &str) {
+    c::action_bar(p, &lang_of(Some(p)).s(text));
 }
 
 pub(super) static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -187,7 +220,35 @@ pub(super) fn now_ms() -> u64 {
 }
 
 pub(super) fn load() -> Config {
-    c::load_config::<Config>("config.toml").cleaned()
+    let cfg = c::load_config::<Config>("config.toml").cleaned();
+    let (langs, said) = Langs::new(&cfg.language, &own_languages());
+    for line in said {
+        c::log_info(&line);
+    }
+    *LANGS.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(langs);
+    cfg
+}
+
+/// The languages the server added or changed: each `lang/<code>.toml` in the folder of the plugin, and what is in it.
+fn own_languages() -> Vec<(String, String)> {
+    let Ok(dir) = std::fs::read_dir(c::data_path("lang")) else { return Vec::new() };
+    let mut files: Vec<(String, String)> = dir
+        .flatten()
+        .filter_map(|file| {
+            let name = file.file_name().into_string().ok()?;
+            let code = name.strip_suffix(".toml")?;
+            match std::fs::read_to_string(file.path()) {
+                Ok(text) => Some((code.to_owned(), text)),
+                Err(e) => {
+                    c::log_info(&format!("lang/{name} was not read: {e}"));
+                    None
+                }
+            }
+        })
+        .collect();
+    // `pt` before `pt_pt`, which is made on top of it
+    files.sort();
+    files
 }
 
 /// MINEVATES PATCH: a file that could not be written leaves the state dirty, so the next turn tries again (it was
@@ -204,51 +265,44 @@ pub(super) fn save(st: &mut State) -> Result<(), String> {
     Err(message)
 }
 
-pub(super) fn tr<'a>(th: bool, thai: &'a str, english: &'a str) -> &'a str {
-    if th { thai } else { english }
-}
-
 pub(super) fn free(st: &State, k: &str) -> i64 {
     land::free_blocks(&st.cfg, st.ledgers.get(k), st.book.used(k))
 }
 
-pub(super) fn problem(th: bool, p: &Problem) -> String {
+pub(super) fn problem(l: &Lang, p: &Problem) -> String {
     match p {
-        Problem::World => tr(th, "&cโลกนี้จองที่ดินไม่ได้", "&cNao e possivel criar Terreno neste mundo").to_owned(),
-        Problem::TooNarrow(n) => format!("&c{} {n} {}", tr(th, "ที่ดินต้องกว้างอย่างน้อย", "O Terreno precisa ter pelo menos"), tr(th, "บล็อก", "blocos de largura")),
-        Problem::TooSmall(n) => format!("&c{} {n} {}", tr(th, "ที่ดินต้องมีพื้นที่อย่างน้อย", "O Terreno precisa cobrir pelo menos"), tr(th, "บล็อก", "blocos")),
-        Problem::TooBig => tr(th, "&cที่ดินใหญ่เกินไป", "&cEsse Terreno e grande demais").to_owned(),
-        Problem::Overlaps(who) => format!("&c{} {who}", tr(th, "ทับที่ดินของ", "Isso invade o Terreno de")),
-        Problem::NeedBlocks(n) => format!("&c{} {n} {}", tr(th, "บล็อกจองไม่พอ ขาดอีก", "Blocos de Terreno insuficientes, faltam"), tr(th, "บล็อก", "blocos")),
-        Problem::Protected(id) => format!("&c{} &f{id}", tr(th, "ทับพื้นที่ของเซิร์ฟเวอร์:", "Isso invade uma area protegida do servidor:")),
-        Problem::TooMany(n) => format!("&c{} {n} {}", tr(th, "จองได้ไม่เกิน", "No maximo"), tr(th, "ที่", "Terrenos por jogador")),
+        Problem::World => l.s("problem-world"),
+        Problem::TooNarrow(n) => l.t("problem-narrow", &[("n", n)]),
+        Problem::TooSmall(n) => l.t("problem-small", &[("n", &l.num(*n))]),
+        Problem::TooBig => l.s("problem-big"),
+        Problem::Overlaps(who) => l.t("problem-overlaps", &[("who", who)]),
+        Problem::NeedBlocks(n) => l.t("problem-balance", &[("n", &l.num(*n))]),
+        Problem::Protected(id) => l.t("problem-protected", &[("id", id)]),
+        Problem::TooMany(n) => l.t("problem-too-many", &[("n", n)]),
     }
 }
 
 /// MINEVATES PATCH: concise error text for the live action bar.
-pub(super) fn short_problem(th: bool, p: &Problem) -> String {
+pub(super) fn short_problem(l: &Lang, p: &Problem) -> String {
     match p {
-        Problem::World => tr(th, "โลกนี้จองไม่ได้", "Mundo bloqueado").to_owned(),
-        Problem::TooNarrow(n) => format!("{} {n}", tr(th, "กว้างอย่างน้อย", "Minimo de largura:")),
-        Problem::TooSmall(n) => format!("{} {n}", tr(th, "พื้นที่อย่างน้อย", "Area minima:")),
-        Problem::TooBig => tr(th, "ใหญ่เกินไป", "Grande demais").to_owned(),
-        Problem::Overlaps(who) => format!("{} {who}", tr(th, "ทับของ", "Invade")),
-        Problem::Protected(id) => format!("{} {id}", tr(th, "ทับพื้นที่ของเซิร์ฟเวอร์:", "Area protegida:")),
-        Problem::NeedBlocks(n) => format!("{} {n} {}", tr(th, "ขาดอีก", "Faltam"), tr(th, "บล็อก", "blocos")),
-        Problem::TooMany(n) => format!("{} {n} {}", tr(th, "ได้สูงสุด", "Limite de"), tr(th, "ที่", "terrenos")),
+        Problem::World => l.s("short-world"),
+        Problem::TooNarrow(n) => l.t("short-narrow", &[("n", n)]),
+        Problem::TooSmall(n) => l.t("short-small", &[("n", &l.num(*n))]),
+        Problem::TooBig => l.s("short-big"),
+        Problem::Overlaps(who) => l.t("short-overlaps", &[("who", who)]),
+        Problem::NeedBlocks(n) => l.t("short-balance", &[("n", &l.num(*n))]),
+        Problem::Protected(id) => l.t("short-protected", &[("id", id)]),
+        Problem::TooMany(n) => l.t("short-too-many", &[("n", n)]),
     }
 }
 
-pub(super) fn describe(th: bool, cl: &Claim) -> String {
-    format!(
-        "&f{} &7{} {}x{} ({} {}) &7x {}..{} z {}..{}",
-        cl.owner_name,
-        tr(th, "· ขนาด", "· tamanho"),
-        cl.x2 - cl.x1 + 1,
-        cl.z2 - cl.z1 + 1,
-        cl.area(),
-        tr(th, "บล็อก", "blocos"),
-        cl.x1, cl.x2, cl.z1, cl.z2
+pub(super) fn describe(l: &Lang, cl: &Claim) -> String {
+    l.t(
+        "describe",
+        &[
+            ("owner", &cl.owner_name), ("w", &(cl.x2 - cl.x1 + 1)), ("d", &(cl.z2 - cl.z1 + 1)), ("area", &l.num(cl.area())),
+            ("x1", &cl.x1), ("x2", &cl.x2), ("z1", &cl.z1), ("z2", &cl.z2),
+        ],
     )
 }
 
@@ -336,7 +390,7 @@ pub(super) struct Answers {
     pub(super) holding: bool,
     area: Option<(Area, Result<(), Problem>)>,
     ask: Option<Area>,
-    /// `/claim pa` was granted: put the shovel into this slot.
+    /// `/claim shovel` was granted: put the shovel into this slot.
     pub(super) give_shovel: Option<u8>,
 }
 

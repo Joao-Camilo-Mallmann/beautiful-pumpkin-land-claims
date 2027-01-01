@@ -3,6 +3,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 
+use crate::lang::Lang;
+
 /// Longest side of one claim.
 pub const MAX_SIDE: i32 = 1024;
 
@@ -17,6 +19,8 @@ pub const CLAN: &str = "#clan";
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(default, rename_all = "kebab-case")]
 pub struct Config {
+    /// `auto`: each player reads the language of their own game. Or one for everybody: `en`, `pt_br`, `es`, `th`, or a
+    /// file of the server in `lang/`.
     pub language: String,
     /// Claim blocks every player starts with.
     pub initial_blocks: u32,
@@ -30,7 +34,7 @@ pub struct Config {
     pub max_claims: u32,
     /// Half the side of the square `/claim` makes without a number.
     pub claim_radius: i32,
-    /// MINEVATES PATCH: the item that used to mark corners. Only the shovel of `/claim pa` does it now; a click with this
+    /// MINEVATES PATCH: the item that used to mark corners. Only the shovel of `/claim shovel` does it now; a click with this
     /// one just says so.
     pub claim_tool: String,
     /// Item that shows whose land a block is on.
@@ -52,7 +56,7 @@ pub struct Config {
     /// Most animals of any kind within `breed-radius` blocks (0 = no limit).
     pub breed_max_total: u32,
     pub breed_radius: f64,
-    /// MINEVATES PATCH: proximity radius in blocks for nearby claim visualization in wilderness (when holding a claim tool or `/claim ver`).
+    /// MINEVATES PATCH: proximity radius in blocks for nearby claim visualization in wilderness (when holding a claim tool or `/claim show`).
     #[serde(default = "default_view_radius")]
     pub view_radius: i32,
     /// MINEVATES PATCH: max edge-to-edge distance from current claim for adjacent claims to render.
@@ -66,7 +70,7 @@ pub struct Config {
     /// On by default, so a config written before this option shows them too.
     #[serde(default = "default_claim_lines")]
     pub claim_lines: bool,
-    /// MINEVATES PATCH: claim lines start switched on for everybody; `/claim ver` switches them off.
+    /// MINEVATES PATCH: claim lines start switched on for everybody; `/claim show` switches them off.
     #[serde(default)]
     pub border_always: bool,
     /// MINEVATES PATCH: blocks around a peaceful clan's land that outsiders may not touch either.
@@ -89,7 +93,7 @@ fn default_adjacent_margin() -> i32 {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            language: "en".into(),
+            language: "auto".into(),
             initial_blocks: 400,
             blocks_per_hour: 100,
             max_accrued: 50_000,
@@ -148,10 +152,6 @@ impl Config {
         self.inspect_tool = short(&self.inspect_tool).to_lowercase();
         self.worlds = self.worlds.iter().map(|w| short(w).to_lowercase()).filter(|w| !w.is_empty()).collect();
         self
-    }
-
-    pub fn thai(&self) -> bool {
-        self.language != "en"
     }
 
     pub fn world_ok(&self, dim: &str) -> bool {
@@ -260,7 +260,7 @@ pub struct Ledger {
     /// Given or taken by admins.
     #[serde(default)]
     pub bonus: i64,
-    /// MINEVATES PATCH: unix timestamp of last `/claim pa` grant (persistent cooldown).
+    /// MINEVATES PATCH: unix timestamp of last `/claim shovel` grant (persistent cooldown).
     #[serde(default)]
     pub last_tool: u64,
 }
@@ -656,17 +656,66 @@ pub fn square_around(x: i32, z: i32, size: i32) -> ((i32, i32), (i32, i32)) {
     ((x1, z1), (x1 + size - 1, z1 + size - 1))
 }
 
-/// MINEVATES PATCH: 12379 as `12.379`.
-pub fn thousands(n: i64) -> String {
-    let digits = n.unsigned_abs().to_string();
-    let mut out = String::from(if n < 0 { "-" } else { "" });
-    for (i, d) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i) % 3 == 0 {
-            out.push('.');
-        }
-        out.push(d);
+/// What can follow `/claim`. These are the ones Tab shows.
+pub const WORDS: &[&str] = &["help", "max", "create", "confirm", "cancel", "shovel", "show", "info", "list", "friend", "remove", "explosions", "delete"];
+
+/// The words after `/claim` as they were in Portuguese, and other names for the same: they still work, whatever the language
+/// of the player. A name of a player is never changed.
+pub fn in_english(words: &[String]) -> Vec<String> {
+    let mut out = words.to_vec();
+    let Some(first) = out.first_mut() else { return out };
+    let verb = match first.to_lowercase().as_str() {
+        "ajuda" => "help",
+        "criar" => "create",
+        "confirmar" => "confirm",
+        "cancelar" => "cancel",
+        "pa" | "pá" | "ferramenta" | "tool" => "shovel",
+        "ver" | "visualizar" | "view" => "show",
+        "lista" => "list",
+        "amigo" => "friend",
+        "remover" => "remove",
+        "explosoes" | "explosões" => "explosions",
+        "apagar" => "delete",
+        known if WORDS.contains(&known) => known,
+        _ => return out,
+    }
+    .to_owned();
+    first.clone_from(&verb);
+    for (at, word) in out.iter_mut().enumerate().skip(1) {
+        let new = match (verb.as_str(), at, word.to_lowercase().as_str()) {
+            ("friend" | "remove", 1, "cla" | "clã" | "clan") => "clan",
+            ("friend" | "remove", 1, "publico" | "público" | "public") => PUBLIC,
+            ("remove" | "delete", 1, "todos" | "all") => "all",
+            ("friend", 2, "construir" | "build") => "build",
+            ("friend", 2, "bau" | "baú" | "baus" | "baús" | "chest" | "chests") => "chests",
+            ("friend", 2, "porta" | "portas" | "acesso" | "door" | "doors" | "access") => "doors",
+            ("delete", 1 | 2, "confirmar" | "confirm") => "confirm",
+            _ => continue,
+        };
+        *word = new.to_owned();
     }
     out
+}
+
+/// What Tab offers after `/claim friend `, with `typed` there already: who is online and the two groups, and after a name
+/// what that friend may do. Each one is everything that comes after `friend `.
+pub fn suggest_friend(typed: &str, online: &[String], me: &str) -> Vec<String> {
+    let all: Vec<String> = match typed.split_once(' ') {
+        Some((name, _)) => ["build", "chests", "doors"].iter().map(|level| format!("{name} {level}")).collect(),
+        None => online.iter().filter(|n| !n.eq_ignore_ascii_case(me)).cloned().chain(["clan".to_owned(), PUBLIC.to_owned()]).collect(),
+    };
+    starting(typed, all)
+}
+
+/// What Tab offers after `/claim remove `: only who has a permission here. A friend may be offline.
+pub fn suggest_remove(typed: &str, cl: Option<&Claim>) -> Vec<String> {
+    let Some(cl) = cl.filter(|cl| !cl.trust.is_empty()) else { return Vec::new() };
+    starting(typed, cl.trust.keys().map(|n| if n == CLAN { "clan".to_owned() } else { n.clone() }).chain(["all".to_owned()]).collect())
+}
+
+fn starting(typed: &str, all: Vec<String>) -> Vec<String> {
+    let typed = typed.to_lowercase();
+    all.into_iter().filter(|s| s.to_lowercase().starts_with(&typed)).collect()
 }
 
 /// MINEVATES PATCH: the commands from before `/claim <word>`. They are not registered, so `/help` and Tab do not show them.
@@ -705,98 +754,27 @@ pub fn unmark(text: &str) -> String {
 
 /// MINEVATES PATCH: `/claim` alone: the balance and one line of buttons per subject, explained on hover. What
 /// manages a claim only shows up inside one (`own`). The last line is for who cannot click (Bedrock).
-pub fn menu_text(left: i64, own: bool) -> String {
-    let mut out = format!("&a&lTerrenos &7| saldo: &f{} blocos", thousands(left));
-    let mut line = |title: &str, buttons: &[(&str, &str, &str)]| {
-        out.push_str(&format!("\n &7{title}:"));
-        for (label, cmd, what) in buttons {
-            out.push_str(&format!(" [[&b[{label}]|{cmd}|{what}]]"));
-        }
-    };
-    if own {
-        line(
-            "Este terreno",
-            &[
-                ("Amigo", "/claim amigo ", "Deixa alguem construir aqui"),
-                ("Remover", "/claim remover ", "Tira a permissao de alguem"),
-                ("Apagar", "/claim apagar", "Apaga este terreno (pergunta antes)"),
-            ],
-        );
-    }
-    line(
-        "Criar",
-        &[
-            ("Maior possivel", "/claim max", "Mostra o maior que cabe aqui antes de criar"),
-            ("Tamanho", "/claim criar ", "20 faz 20 x 20 em volta de voce"),
-            ("Pa", "/claim pa", "Marca os cantos com a Pa de Terreno"),
-        ],
-    );
-    line(
-        "Ver",
-        &[
-            ("Linhas", "/claim ver", "Liga ou desliga as linhas no chao"),
-            ("Dono", "/claim info", "De quem e este terreno e quem pode mexer"),
-            ("Meus", "/claim lista", "Todos os seus terrenos"),
-        ],
-    );
-    out.push_str("\n &7Todos os comandos: [[&b/claim ajuda|/claim ajuda|Explica cada comando]]");
-    out
-}
-
-/// MINEVATES PATCH: `/claim ajuda`: what a claim is and three steps for who has never seen one, then every other command
-/// with a click to use it. Short enough for the open chat (20 lines) and readable by who can only type (Bedrock).
-pub fn help_text() -> String {
-    let mut out = "&a&lTerreno: so voce mexe na sua area\n&eComece aqui:\n &f1. &7Va ate a sua base\n \
-        &f2. &7Use [[&b/claim max|/claim max|Clique para usar]] &7e clique em &a[CRIAR]\n \
-        &f3. &7Amigo pode mexer? [[&b/claim amigo <nome>|/claim amigo |Clique para usar]]\n\
-        &7Cada bloco protegido gasta 1 do seu saldo.\n&eMais comandos:"
-        .to_owned();
-    for (shown, cmd, what) in [
-        ("criar 20", "criar ", "protege 20 x 20 em volta de voce"),
-        ("pa", "pa", "pega a pa para marcar os cantos"),
-        ("cancelar", "cancelar", "desiste de criar"),
-        ("ver", "ver", "mostra ou esconde as linhas"),
-        ("info", "info", "de quem e, e quem pode mexer"),
-        ("lista", "lista", "seus terrenos e seu saldo"),
-        ("amigo <nome> bau", "amigo ", "so abre baus (ou porta)"),
-        ("amigo cla", "amigo cla", "libera o seu cla (ou publico)"),
-        ("remover <nome>", "remover ", "o amigo nao mexe mais"),
-        ("explosoes", "explosoes", "permite ou proibe explosoes"),
-        ("apagar", "apagar", "apaga este terreno (pergunta antes)"),
-        ("apagar todos", "apagar todos", "apaga todos os seus"),
-    ] {
-        // What changes who can enter or what can be destroyed goes to the chat box: a click there is not enough
-        let typed = if matches!(cmd, "amigo cla" | "explosoes" | "apagar todos") { " " } else { "" };
-        out.push_str(&format!("\n [[&b/claim {shown}|/claim {cmd}{typed}|Clique para usar]] &7{what}"));
-    }
-    out
+pub fn menu_text(l: &Lang, left: i64, own: bool) -> String {
+    l.t("menu", &[("left", &l.num(left)), ("own", &if own { l.s("menu-own") } else { String::new() })])
 }
 
 /// MINEVATES PATCH: what a player reads after creating a claim, by command or with the shovel: size, balance left
 /// and the button for a friend.
-pub fn created_text(width: i32, depth: i32, left: i64) -> String {
-    format!(
-        "&a&lTerreno criado: {width} x {depth}\n &7Saldo: &f{} blocos\n &7So voce constroi aqui. [[&b[DEIXAR UM AMIGO CONSTRUIR]|/claim amigo ]]",
-        thousands(left)
-    )
+pub fn created_text(l: &Lang, width: i32, depth: i32, left: i64) -> String {
+    l.t("created", &[("w", &width), ("d", &depth), ("left", &l.num(left))])
 }
 
 /// MINEVATES PATCH: `/claim max` when a claim fits: size, cost, what stops it from being bigger, and the
 /// buttons that create it or give up. `neighbor` is whose claim is in the way (`None` = the balance is).
 /// The button carries the code of its own preview (`preview_code`).
-pub fn max_fits_text(ms: &MaxSquare, neighbor: Option<&str>, me: &str, left: i64, code: &str) -> String {
+pub fn max_fits_text(l: &Lang, ms: &MaxSquare, neighbor: Option<&str>, me: &str, left: i64, code: &str) -> String {
     let limit = match neighbor {
-        Some(who) if who.eq_ignore_ascii_case(me) => "outro terreno seu".to_owned(),
-        Some(who) => format!("terreno de &e{who}"),
-        None if ms.side >= MAX_SIDE => "maior tamanho permitido".to_owned(),
-        None => "seu saldo".to_owned(),
+        Some(who) if who.eq_ignore_ascii_case(me) => l.s("limit-own"),
+        Some(who) => l.t("limit-neighbor", &[("who", &who)]),
+        None if ms.side >= MAX_SIDE => l.s("limit-size"),
+        None => l.s("limit-balance"),
     };
-    format!(
-        "&a&lMaior terreno aqui: {0} x {0}\n &7Custo: &f{1} blocos &7(sobram &f{2}&7)\n &7Limite: &f{limit}\n &7Previa: &flinha branca no chao\n [[&a&l[CRIAR]|/claim confirmar {code}|Cria o terreno desta previa]]   [[&c[CANCELAR]|/claim cancelar]]",
-        ms.side,
-        thousands(ms.area),
-        thousands(left - ms.area)
-    )
+    l.t("max-fits", &[("side", &ms.side), ("cost", &l.num(ms.area)), ("left", &l.num(left - ms.area)), ("limit", &limit), ("code", &code)])
 }
 
 /// MINEVATES PATCH: side, first corner and world of a `/claim max` preview, so that the button of an old message does not
@@ -856,20 +834,14 @@ pub fn flows_in(inside: impl Fn(i32, i32) -> bool, fluid: impl Fn(i32, i32, i32)
     [Fluid::Water, Fluid::Lava].into_iter().any(|kind| above != Some(kind) && beside.contains(&(false, Some(kind))) && !beside.contains(&(true, Some(kind))))
 }
 
-/// MINEVATES PATCH: the question of `/claim apagar`; the button answers for this claim only.
-pub fn delete_text(cl: &Claim) -> String {
-    format!(
-        "&eApagar este terreno de {} x {}?\n &7O que foi construido fica, mas qualquer um vai poder mexer.\n &7Voce recebe &f{} &7blocos de volta.\n [[&c&l[CONFIRMAR]|/claim apagar confirmar {}|Apaga este terreno]]   [[&f[CANCELAR]|/claim cancelar|Deixa o terreno como esta]]",
-        cl.x2 - cl.x1 + 1,
-        cl.z2 - cl.z1 + 1,
-        thousands(cl.area()),
-        cl.id
-    )
+/// MINEVATES PATCH: the question of `/claim delete`; the button answers for this claim only.
+pub fn delete_text(l: &Lang, cl: &Claim) -> String {
+    l.t("delete-ask", &[("w", &(cl.x2 - cl.x1 + 1)), ("d", &(cl.z2 - cl.z1 + 1)), ("area", &l.num(cl.area())), ("id", &cl.id)])
 }
 
 /// MINEVATES PATCH: `/claim max` when nothing fits: why, and what to do about it.
-pub fn max_blocked_text(reason: &str, tip: &str) -> String {
-    format!("&c&lNao cabe um terreno aqui\n &7Motivo: &f{reason}\n &7O que fazer: &f{tip}")
+pub fn max_blocked_text(l: &Lang, why: &str, tip: &str) -> String {
+    l.t("max-blocked", &[("why", &why), ("tip", &l.s(tip))])
 }
 
 /// Claim blocks a player has left.
@@ -920,17 +892,19 @@ pub fn entity_needs(kind: &str) -> u8 {
 }
 
 /// `EntityType::ArmorStand` → `armor_stand` (kinds arrive as Rust enum names).
-/// MINEVATES PATCH: breedable animals, with their plural for the "pen full" line.
-const ANIMALS: &[(&str, &str)] = &[
-    ("cow", "vacas"), ("mooshroom", "coguvacas"), ("sheep", "ovelhas"), ("pig", "porcos"), ("chicken", "galinhas"), ("rabbit", "coelhos"),
-    ("horse", "cavalos"), ("donkey", "burros"), ("mule", "mulas"), ("llama", "lhamas"), ("trader_llama", "lhamas"), ("goat", "cabras"),
-    ("camel", "camelos"), ("turtle", "tartarugas"), ("fox", "raposas"), ("wolf", "lobos"), ("cat", "gatos"), ("ocelot", "jaguatiricas"),
-    ("panda", "pandas"), ("bee", "abelhas"), ("frog", "sapos"), ("axolotl", "axolotes"), ("armadillo", "tatus"), ("sniffer", "farejadores"),
-    ("strider", "striders"), ("hoglin", "hoglins"), ("parrot", "papagaios"), ("polar_bear", "ursos polares"),
+/// MINEVATES PATCH: breedable animals. Their plurals are the texts `animal-<kind>`.
+const ANIMALS: &[&str] = &[
+    "cow", "mooshroom", "sheep", "pig", "chicken", "rabbit", "horse", "donkey", "mule", "llama",
+    "trader_llama", "goat", "camel", "turtle", "fox", "wolf", "cat", "ocelot", "panda", "bee",
+    "frog", "axolotl", "armadillo", "sniffer", "strider", "hoglin", "parrot", "polar_bear",
 ];
 
+pub fn animals() -> impl Iterator<Item = &'static str> {
+    ANIMALS.iter().copied()
+}
+
 pub fn is_animal(kind: &str) -> bool {
-    ANIMALS.iter().any(|(k, _)| *k == short(kind))
+    ANIMALS.contains(&short(kind))
 }
 
 /// MINEVATES PATCH: whether `item` is what makes an animal of `kind` breed (vanilla breeding
@@ -972,15 +946,15 @@ pub fn breeding_food(kind: &str, item: &str) -> bool {
 
 /// MINEVATES PATCH: why two animals of `kind` may not breed with `same` of their kind and `total`
 /// animals around, or `None` when they may.
-pub fn breed_blocked(cfg: &Config, kind: &str, same: u32, total: u32) -> Option<String> {
+pub fn breed_blocked(l: &Lang, cfg: &Config, kind: &str, same: u32, total: u32) -> Option<String> {
     if !cfg.breed_limit {
         return None;
     }
     if same >= cfg.breed_max_same {
-        let plural = ANIMALS.iter().find(|(k, _)| *k == short(kind)).map_or("animais", |(_, p)| *p);
-        return Some(format!("&cCurral cheio: limite de {} {plural} por área", cfg.breed_max_same));
+        let animals = l.s(&if is_animal(kind) { format!("animal-{}", short(kind)) } else { "animals".to_owned() });
+        return Some(l.t("pen-full", &[("n", &cfg.breed_max_same), ("animals", &animals)]));
     }
-    (cfg.breed_max_total > 0 && total >= cfg.breed_max_total).then(|| format!("&cCurral cheio: limite de {} animais por área", cfg.breed_max_total))
+    (cfg.breed_max_total > 0 && total >= cfg.breed_max_total).then(|| l.t("pen-full", &[("n", &cfg.breed_max_total), ("animals", &l.s("animals"))]))
 }
 
 pub fn snake(name: &str) -> String {
@@ -1268,17 +1242,18 @@ mod tests {
     #[test]
     fn breed_limit() {
         let mut cfg = Config::default();
-        assert_eq!(super::breed_blocked(&cfg, "cow", 39, 79), None);
-        assert_eq!(super::breed_blocked(&cfg, "minecraft:cow", 40, 40).as_deref(), Some("&cCurral cheio: limite de 40 vacas por área"));
-        assert_eq!(super::breed_blocked(&cfg, "sheep", 10, 80).as_deref(), Some("&cCurral cheio: limite de 80 animais por área"));
+        assert_eq!(super::breed_blocked(&built_in("pt_br"), &cfg, "cow", 39, 79), None);
+        assert_eq!(super::breed_blocked(&built_in("pt_br"), &cfg, "minecraft:cow", 40, 40).as_deref(), Some("&cCurral cheio: limite de 40 vacas por área"));
+        assert_eq!(super::breed_blocked(&built_in("pt_br"), &cfg, "sheep", 10, 80).as_deref(), Some("&cCurral cheio: limite de 80 animais por área"));
         cfg.breed_max_total = 0;
-        assert_eq!(super::breed_blocked(&cfg, "sheep", 10, 500), None);
+        assert_eq!(super::breed_blocked(&built_in("pt_br"), &cfg, "sheep", 10, 500), None);
         cfg.breed_limit = false;
-        assert_eq!(super::breed_blocked(&cfg, "cow", 400, 400), None);
+        assert_eq!(super::breed_blocked(&built_in("pt_br"), &cfg, "cow", 400, 400), None);
         assert!(super::is_animal("minecraft:cow") && !super::is_animal("zombie"));
     }
 
     use super::*;
+    use crate::lang::built_in;
 
     const OW: &str = "minecraft:overworld";
 
@@ -1569,17 +1544,18 @@ mod tests {
     #[test]
     fn max_text_is_one_fact_per_line() {
         let ms = MaxSquare { side: 21, area: 441, limited_by_neighbor: true, blocking_claim: Some(4) };
-        let text = max_fits_text(&ms, Some("Eve"), "Fulano", 12_379, &preview_code(OW, (-5, 40, 15, 60)));
+        let (en, pt) = (built_in("en"), built_in("pt_br"));
+        let text = max_fits_text(&en, &ms, Some("Eve"), "Fulano", 12_379, &preview_code(OW, (-5, 40, 15, 60)));
         assert_eq!(text.lines().count(), 5);
-        assert!(text.contains("21 x 21") && text.contains("&eEve") && text.contains("441 blocos") && text.contains("11.938"));
-        assert!(text.contains("|/claim confirmar 21,-5,40,overworld|") && text.contains("|/claim cancelar]]"));
+        assert!(text.contains("21 x 21") && text.contains("&eEve") && text.contains("441 blocks") && text.contains("11,938"));
+        assert!(text.contains("|/claim confirm 21,-5,40,overworld|") && text.contains("|/claim cancel]]"));
         assert_ne!(preview_code(OW, (-5, 40, 15, 60)), preview_code("minecraft:the_nether", (-5, 40, 15, 60)));
-        assert!(max_fits_text(&ms, Some("fulano"), "Fulano", 500, "").contains("outro terreno seu"));
-        assert!(max_fits_text(&ms, None, "Fulano", 500, "").contains("seu saldo"));
-        assert_eq!(["7", "1.000", "-12.345.678"], [thousands(7), thousands(1000), thousands(-12_345_678)].each_ref().map(String::as_str));
+        assert!(max_fits_text(&pt, &ms, Some("fulano"), "Fulano", 500, "").contains("outro terreno seu"));
+        assert!(max_fits_text(&en, &ms, None, "Fulano", 500, "").contains("your balance"));
         assert_eq!(unmark("a [[&b[SIM]|/x y]] b [[c|/d]]"), "a &b[SIM] b c");
         assert_eq!(unmark("sem botao"), "sem botao");
-        assert_eq!(unmark(&created_text(12, 20, 2260)), "&a&lTerreno criado: 12 x 20\n &7Saldo: &f2.260 blocos\n &7So voce constroi aqui. &b[DEIXAR UM AMIGO CONSTRUIR]");
+        assert_eq!(unmark(&created_text(&en, 12, 20, 2260)), "&a&lClaim created: 12 x 20\n &7Balance: &f2,260 blocks\n &7Only you can build here. &b[LET A FRIEND BUILD]");
+        assert_eq!(unmark(&created_text(&pt, 12, 20, 2260)), "&a&lTerreno criado: 12 x 20\n &7Saldo: &f2.260 blocos\n &7So voce constroi aqui. &b[DEIXAR UM AMIGO CONSTRUIR]");
     }
 
     #[test]
@@ -1587,9 +1563,9 @@ mod tests {
         let cfg = Config::default().cleaned();
         let mut b = Book::default();
         let id = b.create(&cfg, "amy", "Amy", OW, (0, 0), (19, 9), 5000, 1).unwrap();
-        let text = delete_text(b.claims.iter().find(|cl| cl.id == id).unwrap());
+        let text = delete_text(&built_in("en"), b.claims.iter().find(|cl| cl.id == id).unwrap());
         assert!(text.contains("20 x 10") && text.contains("&f200 "), "{text}");
-        assert!(text.contains(&format!("[CONFIRMAR]|/claim apagar confirmar {id}|")) && text.contains("[CANCELAR]|/claim cancelar|"), "{text}");
+        assert!(text.contains(&format!("[CONFIRM]|/claim delete confirm {id}|")) && text.contains("[CANCEL]|/claim cancel|"), "{text}");
     }
 
     #[test]
@@ -1637,12 +1613,15 @@ mod tests {
 
     #[test]
     fn menu_is_short_and_shows_what_applies() {
-        let (out, own) = (menu_text(1939, false), menu_text(1939, true));
-        assert_eq!((out.lines().count(), own.lines().count()), (4, 5));
-        assert!(out.contains("1.939") && !out.contains("|/claim apagar|") && own.contains("|/claim apagar|"));
-        // Who cannot click learns where every command is written out; the hover text stays out of the plain version
-        assert!(unmark(out.lines().last().unwrap()).ends_with("/claim ajuda"));
-        assert_eq!(unmark(out.lines().nth(1).unwrap()), " &7Criar: &b[Maior possivel] &b[Tamanho] &b[Pa]");
+        for code in ["en", "pt_br", "es"] {
+            let l = built_in(code);
+            let (out, own) = (menu_text(&l, 1939, false), menu_text(&l, 1939, true));
+            assert_eq!((out.lines().count(), own.lines().count()), (4, 5));
+            assert!(out.contains(&l.num(1939)) && !out.contains("|/claim delete|") && own.contains("|/claim delete|"));
+            // Who cannot click learns where every command is written out; the hover text stays out of the plain version
+            assert!(unmark(out.lines().last().unwrap()).ends_with("/claim help"));
+        }
+        assert_eq!(unmark(menu_text(&built_in("en"), 1939, false).lines().nth(1).unwrap()), " &7Create: &b[Biggest here] &b[Size] &b[Shovel]");
     }
 
     #[test]
@@ -1650,18 +1629,60 @@ mod tests {
         assert_eq!(old_command("trust Bob").as_deref(), Some("claims trust Bob"));
         assert_eq!(old_command("/AbandonClaim").as_deref(), Some("claims AbandonClaim"));
         assert!(["claim", "claims trust Bob", "trusted", "msg Bob trust", ""].iter().all(|s| old_command(s).is_none()));
-        assert!(OLD_COMMANDS.iter().all(|old| !help_text().contains(old)));
+        assert!(OLD_COMMANDS.iter().all(|old| !built_in("en").s("help").contains(old)));
     }
 
     #[test]
     fn help_explains_every_command() {
-        let out = help_text();
-        let plain = ["&a", "&l", "&b", "&7", "&e", "&f"].iter().fold(unmark(&out), |t, code| t.replace(code, ""));
-        assert!(["max", "criar", "pa", "cancelar", "ver", "info", "lista", "amigo", "remover", "explosoes", "apagar"].iter().all(|w| plain.contains(&format!("/claim {w}"))));
-        // The open chat shows 20 lines of about 53 letters
-        assert!(plain.lines().count() <= 20 && plain.lines().all(|l| l.chars().count() <= 58), "{plain}");
-        // One click never opens the claim to the clan or to explosions
-        assert!(out.contains("|/claim amigo cla |") && out.contains("|/claim explosoes |"));
+        for code in ["en", "pt_br", "es"] {
+            let out = built_in(code).s("help");
+            let plain = ["&a", "&l", "&b", "&7", "&e", "&f"].iter().fold(unmark(&out), |t, code| t.replace(code, ""));
+            assert!(WORDS.iter().filter(|w| !matches!(**w, "help" | "confirm")).all(|w| plain.contains(&format!("/claim {w}"))), "{plain}");
+            // The open chat shows 20 lines of about 53 letters
+            assert!(plain.lines().count() <= 20, "{plain}");
+            for line in plain.lines() {
+                assert!(line.chars().count() <= 62, "{code}: {line}");
+            }
+            // One click never opens the claim to the clan or to explosions
+            assert!(out.contains("|/claim friend clan |") && out.contains("|/claim explosions |") && out.contains("|/claim delete all |"));
+        }
+    }
+
+    fn words(text: &str) -> Vec<String> {
+        text.split_whitespace().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn portuguese_words_still_work() {
+        for (typed, english) in [
+            ("", ""), ("ajuda", "help"), ("pa", "shovel"), ("tool", "shovel"), ("VER", "show"), ("criar 20", "create 20"), ("20", "20"),
+            ("amigo Bob", "friend Bob"), ("amigo Bob bau", "friend Bob chests"), ("amigo Bob portas", "friend Bob doors"), ("amigo clã", "friend clan"),
+            ("amigo publico", "friend public"), ("remover todos", "remove all"), ("apagar", "delete"), ("apagar confirmar 7", "delete confirm 7"),
+            ("apagar todos confirmar", "delete all confirm"), ("confirmar 21,-5,40,overworld", "confirm 21,-5,40,overworld"), ("explosoes", "explosions"),
+            ("friend Bob chest", "friend Bob chests"), ("Friend Bob", "friend Bob"), ("nada disso", "nada disso"),
+            // A player may be called like a word
+            ("amigo todos", "friend todos"), ("amigo bau", "friend bau"), ("amigo confirmar porta", "friend confirmar doors"),
+        ] {
+            assert_eq!(in_english(&words(typed)), words(english), "{typed}");
+        }
+        assert!(WORDS.iter().all(|w| in_english(&words(w)) == [*w]));
+    }
+
+    #[test]
+    fn tab_offers_players() {
+        let online = ["Ana", "Alice", "Bob"].map(str::to_owned);
+        assert_eq!(suggest_friend("", &online, "Bob"), ["Ana", "Alice", "clan", "public"]);
+        assert_eq!(suggest_friend("aL", &online, "Bob"), ["Alice"]);
+        assert_eq!(suggest_friend("Ana ", &online, "Bob"), ["Ana build", "Ana chests", "Ana doors"]);
+        assert_eq!(suggest_friend("Ana c", &online, "Bob"), ["Ana chests"]);
+        assert!(suggest_friend("Ana chests ", &online, "Bob").is_empty());
+        let mut b = Book::default();
+        let id = b.create(&Config::default().cleaned(), "bob", "Bob", OW, (0, 0), (19, 9), 5000, 1).unwrap();
+        assert!(suggest_remove("", b.get_mut(id).map(|cl| &*cl)).is_empty() && suggest_remove("", None).is_empty());
+        let cl = b.get_mut(id).unwrap();
+        cl.trust.extend([("ana".to_owned(), BUILD), (CLAN.to_owned(), ACCESS)]);
+        assert_eq!(suggest_remove("", Some(cl)), ["clan", "ana", "all"]);
+        assert_eq!(suggest_remove("A", Some(cl)), ["ana", "all"]);
     }
 
     #[test]

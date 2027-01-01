@@ -1,8 +1,10 @@
 # plugins/data/claims/config.toml
 # After editing: /claims reload
 
-# "en" shows the Brazilian Portuguese text used by this project. Any other value shows the original Thai.
-language = "en"
+# "auto": each player reads the language of their own game (English when the plugin does not have it).
+# Or one for everybody: "en", "pt_br", "es", "th" (partial), or a file of yours in plugins/data/claims/lang/
+# Before 0.12.0, "en" showed Portuguese.
+language = "auto"
 
 # Claim blocks: 1 block of land costs 1 claim block
 initial-blocks = 400        # what a new player starts with

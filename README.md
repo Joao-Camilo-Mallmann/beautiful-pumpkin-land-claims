@@ -64,7 +64,9 @@ I redesigned that around one rule: **look at the ground and understand.**
   <img src="docs/images/delete-confirm.webp" width="640" alt="The confirmation shown before a claim is deleted, with Confirm and Cancel buttons">
 </p>
 
-In-game text is in Brazilian Portuguese, because that is what the players speak.
+The pictures and the video show the Portuguese version, because that is what the players of this server speak.
+
+**Each player reads their own language.** The plugin follows the language of each player's game: English, Brazilian Portuguese and Spanish, with a partial Thai. Anything else gets English. Commands are in English for everybody, and [you can add a language](#more-details) without touching the code.
 
 ## Install
 
@@ -81,7 +83,7 @@ cargo build --release --target wasm32-wasip3 -p claims
 1. Copy `target/wasm32-wasip3/release/claims.wasm` to your server's `plugins/` folder.
 2. Optional: copy [`examples/config.toml`](examples/config.toml) to `plugins/data/claims/config.toml`.
 3. Start the server. Pumpkin asks about two permissions, which let the plugin read and write its own data. Type `y` for each one.
-4. Join and type `/claim pa` to get the shovel.
+4. Join and type `/claim shovel` to get the shovel.
 
 If your server has no interactive console, such as Docker or a hosting panel, Pumpkin skips the plugin instead of asking. Allow it in `pumpkin.toml`:
 
@@ -90,7 +92,7 @@ If your server has no interactive console, such as Docker or a hosting panel, Pu
 allowed_permissions = ["fs.read.data", "fs.write.data"]
 ```
 
-Tested on an unmodified Pumpkin `0.3.1+26.4.1-26.70` with bots playing the game: 24 scenarios, 258 checks, no failures.
+Tested on an unmodified Pumpkin `0.3.1+26.4.1-26.70` with bots playing the game: 25 scenarios, 297 checks, no failures.
 
 ## More details
 
@@ -100,17 +102,35 @@ Tested on an unmodified Pumpkin `0.3.1+26.4.1-26.70` with bots playing the game:
 | Command | What it does |
 |---|---|
 | `/claim` | Opens the menu |
-| `/claim pa` | Gives you the claim shovel |
+| `/claim shovel` | Gives you the claim shovel |
 | `/claim max` | Previews the biggest claim that fits here |
-| `/claim criar 20` | Claims 20 x 20 around you |
-| `/claim ver` | Keeps the borders on without the shovel |
+| `/claim create 20` | Claims 20 x 20 around you |
+| `/claim show` | Keeps the borders on without the shovel |
 | `/claim info` | Whose land this is and who can build |
-| `/claim amigo <name>` | Lets a friend build |
-| `/claim remover <name>` | Takes that permission back |
-| `/claim apagar` | Deletes the claim you are in, after asking |
-| `/claim ajuda` | Explains everything, step by step |
+| `/claim list` | All of your claims |
+| `/claim friend <name>` | Lets a friend build. Add `chests` or `doors` to allow only that. Tab shows who is online |
+| `/claim remove <name>` | Takes that permission back |
+| `/claim delete` | Deletes the claim you are in, after asking |
+| `/claim help` | Explains everything, step by step |
+
+The Portuguese words of earlier versions (`/claim pa`, `/claim amigo`, ...) still work.
 
 Staff also have `/deleteclaim`, `/ignoreclaims`, `/adjustclaimblocks`, `/transferclaim` and `/claims reload`.
+
+</details>
+
+<details>
+<summary><b>Languages</b></summary>
+
+With `language = "auto"` in `config.toml`, the default, each player reads the language of their game. Write `en`, `pt_br`, `es` or `th` to use one for everybody.
+
+To add a language or change a text:
+
+1. Copy [`claims/lang/en.toml`](claims/lang/en.toml) to `plugins/data/claims/lang/`, named after the language code of the game: `de.toml`, `fr.toml`.
+2. Translate the texts you want. What you leave out stays in English.
+3. Run `/claims reload`. The console says if something in the file is wrong.
+
+Coming from an earlier version? `language = "en"` used to show Portuguese. Now it means English: change it to `auto` or `pt_br`.
 
 </details>
 
@@ -139,6 +159,7 @@ flowchart TD
 | [`claims/src/plugin/tool.rs`](claims/src/plugin/tool.rs) | The claim shovel |
 | [`claims/src/plugin/commands.rs`](claims/src/plugin/commands.rs) | `/claim` and the clickable menu |
 | [`claims/src/plugin/events.rs`](claims/src/plugin/events.rs) | Protection: blocks, explosions, pistons, fluids and fire |
+| [`claims/lang/`](claims/lang) | Every text players read, one file per language |
 | [`common/`](common) | Helpers shared by the original plugin collection |
 
 </details>
@@ -161,7 +182,7 @@ Measured on the Minevates test setup with 13 plugins running. With 50 players lo
 cargo test --workspace
 ```
 
-The unit tests cover the rules. The plugin also went through 24 scenarios with bots playing the game on an unmodified Pumpkin 0.3.1, with 258 checks and no failures: borders, previews, the shovel, the menu, each level of friend, blocks, chests, doors, item frames, animals, fights between players, water, lava, fire, TNT, pistons, survival mode, the Nether, a first start without a config, restarts and 40 players at once. Most of the scripts come [from the Minevates repository](https://github.com/mateusrovedaa/minevates/tree/main/tests/bots).
+The unit tests cover the rules. The plugin also went through 25 scenarios with bots playing the game on an unmodified Pumpkin 0.3.1, with 297 checks and no failures: borders, previews, the shovel, the menu, each level of friend, blocks, chests, doors, item frames, animals, fights between players, water, lava, fire, TNT, pistons, survival mode, the Nether, a first start without a config, five languages at once, restarts and 40 players at once. Most of the scripts come [from the Minevates repository](https://github.com/mateusrovedaa/minevates/tree/main/tests/bots).
 
 The builds of `clans` and `regions` at hand were for the older plugin API, which Pumpkin 0.3 does not load, so stand-ins that give the same answers took their place.
 

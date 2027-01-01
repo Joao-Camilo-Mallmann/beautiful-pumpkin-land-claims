@@ -26,10 +26,10 @@ use super::tool::{
     has_exclusive_shovel, held, held_off, holding_exclusive_shovel, is_exclusive_shovel, is_shovel, offhand_exclusive_shovel, strip_exclusive_shovel, tool_click,
 };
 use super::visual::{clear_center_marks, reset_center_at, touch_border};
-use super::{Answers, ClanFor, NS, PREFIX, State, debug, describe, key, now_ms, refresh_clans, same_clan, tr, try_lock};
+use super::{Alert, Answers, ClanFor, NS, PREFIX, State, debug, describe, key, lang_of, now_ms, refresh_clans, same_clan, say_bar, try_lock};
 
-fn deny(p: &Player, th: bool, owner: &str) {
-    c::action_bar(p, &format!("&c{} {owner}", tr(th, "ที่นี่เป็นที่ดินของ", "Este Terreno pertence a")));
+fn deny(p: &Player, owner: &str) {
+    c::action_bar(p, &lang_of(Some(p)).t("owned-by", &[("owner", &owner)]));
 }
 
 /// MINEVATES PATCH: a border on display is only drawn for its viewer, and the block behind it must not break.
@@ -41,7 +41,7 @@ fn border_blocks_dig(p: &Player, pos: (i32, i32, i32)) -> bool {
     if let Some(st) = try_lock().as_mut().and_then(|g| g.as_mut()) {
         st.sessions.entry(key(p)).or_default().last_deny_at = c::now_secs();
     }
-    c::action_bar(p, "&eA linha do terreno nao quebra enquanto esta aparecendo");
+    say_bar(p, "border-hit");
     debug(&format!("{}: quebra bloqueada na linha do terreno em {},{},{}", p.get_name(), pos.0, pos.1, pos.2));
     true
 }
@@ -122,15 +122,14 @@ fn decide(p: &Player, x: i32, z: i32, need: u8) -> bool {
         return false;
     }
     debug(&format!("BLOQUEADO {about}"));
-    let th = st.cfg.thai();
     st.sessions.entry(k).or_default().last_deny_at = c::now_secs();
-    deny(p, th, &owner_name);
+    deny(p, &owner_name);
     false
 }
 
 /// MINEVATES PATCH: says no on a peaceful clan's land and keeps an alert for the staff.
 fn negar_pacifico(st: &mut State, p: &Player, tag: &str, dim: &str, x: i32, z: i32) {
-    c::action_bar(p, &format!("&a☮ Territorio pacifico do [{tag}]: &cgriefing aqui e punido"));
+    c::action_bar(p, &lang_of(Some(p)).t("peaceful-deny", &[("tag", &tag)]));
     let k = key(p);
     let now = c::now_secs();
     st.sessions.entry(k.clone()).or_default().last_deny_at = now;
@@ -138,9 +137,8 @@ fn negar_pacifico(st: &mut State, p: &Player, tag: &str, dim: &str, x: i32, z: i
     if st.alertado.get(&k).is_some_and(|at| now < at + 30) {
         return;
     }
-    st.alertado.insert(k.clone(), now);
-    let mundo = dim.trim_start_matches("minecraft:");
-    st.alertas.push((k, format!("{} tentou mexer no territorio pacifico do [{tag}] ({mundo} {x} {z})", p.get_name())));
+    st.alertado.insert(k, now);
+    st.alertas.push(Alert { name: p.get_name(), tag: tag.to_owned(), world: land::short(dim).to_owned(), x, z });
 }
 
 /// MINEVATES PATCH: which clans are peaceful (issue #103). `None` = no answer: what was known stays.
@@ -158,7 +156,7 @@ pub(super) async fn ask_pacificos() -> Option<Vec<land::Pacifico>> {
 }
 
 /// MINEVATES PATCH: somebody tried to break something on peaceful land: tell the staff online (issue #103).
-pub(super) async fn send_alerts(players: &[Player], alerts: Vec<String>) {
+pub(super) async fn send_alerts(players: &[Player], alerts: Vec<Alert>) {
     if alerts.is_empty() {
         return;
     }
@@ -168,11 +166,13 @@ pub(super) async fn send_alerts(players: &[Player], alerts: Vec<String>) {
             staff.push(p);
         }
     }
-    for texto in alerts {
+    for alert in alerts {
         for p in &staff {
-            c::tell(p, &format!("{PREFIX}&c[Alerta] &f{texto}"));
+            let l = lang_of(Some(p));
+            c::tell(p, &format!("{PREFIX}{}", l.t("alert", &[("text", &alert.text(&l))])));
         }
-        let _ = c::ipc("eventos", &serde_json::json!({ "kind": "discord", "admin": true, "texto": format!("🚨 {texto}") })).await;
+        let text = alert.text(&lang_of(None));
+        let _ = c::ipc("eventos", &serde_json::json!({ "kind": "discord", "admin": true, "texto": format!("🚨 {text}") })).await;
     }
 }
 
@@ -189,8 +189,9 @@ pub(super) fn pacificos_tick(st: &mut State, players: &[Player]) {
             .map(|(pc, _)| pc.tag.clone());
         if st.vistos.get(&k) != Some(&aqui) {
             if let Some(tag) = &aqui {
-                c::tell(p, &format!("{PREFIX}&a☮ Voce entrou no territorio pacifico do clan [{tag}]. &7Este clan nao compete: griefing aqui e punido."));
-                c::action_bar(p, &format!("&a☮ Territorio pacifico do [{tag}]"));
+                let l = lang_of(Some(p));
+                c::tell(p, &format!("{PREFIX}{}", l.t("peaceful-enter", &[("tag", tag)])));
+                c::action_bar(p, &l.t("peaceful-bar", &[("tag", tag)]));
                 st.sessions.entry(k.clone()).or_default().last_deny_at = now;
             }
             st.vistos.insert(k, aqui);
@@ -252,7 +253,7 @@ async fn on_break(_server: &Server, e: &BlockBreakEvent) -> bool {
     }
     reset_center_at(p, pos);
     if holding_exclusive_shovel(p).await {
-        c::action_bar(p, "&7A Pa de Terreno nao quebra blocos");
+        say_bar(p, "shovel-no-break");
         debug(&format!("{}: quebra bloqueada, esta com a Pa de Terreno", p.get_name()));
         return true;
     }
@@ -296,7 +297,7 @@ fn hint_old_tool(p: &Player, item: &str) {
         return;
     }
     session.last_hint_at = now;
-    c::action_bar(p, "&eEsta pa nao marca mais terreno. Pegue a certa com &f/claim pa");
+    say_bar(p, "shovel-old");
 }
 
 /// A click with the claim shovel, or with the stick that says whose land it is.
@@ -313,11 +314,11 @@ async fn click_with_tool(p: &Player, (x, y, z): (i32, i32, i32), shovel: bool) {
         session.last_click_ms = now;
         session.last_click = Some(((x, y, z), now));
         if !shovel {
-            let th = st.cfg.thai();
+            let l = lang_of(Some(p));
             match st.book.at(&p.get_world().get_dimension(), x, z) {
                 // MINEVATES PATCH: only says whose it is. The lines are for who holds the claim shovel
-                Some(cl) => c::tell(p, &format!("{PREFIX}&e{} {}", tr(th, "ที่ดินของ", "Terreno de"), describe(th, cl))),
-                None => c::tell(p, &format!("{PREFIX}&7{}", tr(th, "ตรงนี้ยังไม่มีใครจอง", "Ninguem criou Terreno aqui"))),
+                Some(cl) => c::tell(p, &format!("{PREFIX}{}", l.t("claim-of", &[("claim", &describe(&l, cl))]))),
+                None => c::tell(p, &format!("{PREFIX}{}", l.s("nobody"))),
             }
             return;
         }
@@ -526,7 +527,7 @@ async fn on_hit(server: &Server, e: &EntityDamageByEntityEvent) -> bool {
     let direct = players.iter().find(|p| p.as_entity().get_id() as i32 == e.damager_id);
     if let Some(attacker) = direct {
         if holding_exclusive_shovel(attacker).await {
-            c::action_bar(attacker, "&7A Pa de Terreno nao causa dano");
+            say_bar(attacker, "shovel-no-damage");
             debug(&format!("{}: dano bloqueado, esta com a Pa de Terreno", attacker.get_name()));
             return true;
         }
@@ -553,8 +554,7 @@ async fn on_hit(server: &Server, e: &EntityDamageByEntityEvent) -> bool {
         let on_claim = try_lock().as_ref().and_then(|g| g.as_ref()).is_some_and(|st| st.book.at(&dim, pos.0.floor() as i32, pos.2.floor() as i32).is_some());
         if on_claim {
             debug(&format!("PVP bloqueado em terreno: {} contra {}", attacker.get_name(), victim.get_name()));
-            let th = try_lock().as_ref().and_then(|g| g.as_ref()).is_none_or(|st| st.cfg.thai());
-            c::action_bar(attacker, tr(th, "&cในที่ดินที่มีเจ้าของ ผู้เล่นทำร้ายกันไม่ได้", "&cProibido lutar em Terreno com dono"));
+            say_bar(attacker, "no-fighting");
         }
         return on_claim;
     }
@@ -643,7 +643,7 @@ async fn on_feed(_server: &Server, e: &PlayerInteractEntityEvent) -> bool {
             same += u32::from(k == kind);
         }
     }
-    if let Some(why) = land::breed_blocked(&cfg, &kind, same, total) {
+    if let Some(why) = land::breed_blocked(&lang_of(Some(&e.player)), &cfg, &kind, same, total) {
         // One packet per right click (26.1+ Java sends only interact-at; Bedrock one action)
         c::tell(&e.player, &why);
         return true;
@@ -654,7 +654,7 @@ async fn on_feed(_server: &Server, e: &PlayerInteractEntityEvent) -> bool {
 /// MINEVATES PATCH: the claim shovel is disposable: thrown away, it is gone and never lies on the ground.
 fn shovel_gone(p: &Player) {
     debug(&format!("{}: Pa de Terreno jogada fora, apagada", p.get_name()));
-    c::action_bar(p, "&eA Pa de Terreno sumiu. Para pegar outra: &f/claim pa");
+    say_bar(p, "shovel-gone");
 }
 
 refuses!(OnDrop, PlayerDropItemEvent, on_drop);
@@ -821,7 +821,7 @@ async fn on_inventory_click(_server: &Server, e: &InventoryClickEvent) -> bool {
     }
     if (on_slot || on_cursor || hotbar_exclusive || offhand_swap) && (e.window_type.is_some() || (0..=4).contains(&e.raw_slot)) {
         debug(&format!("{}: clique com a Pa de Terreno em outro inventario bloqueado", e.player.get_name()));
-        c::action_bar(&e.player, "&7A Pa de Terreno nao pode ser guardada. Para se livrar dela, jogue fora");
+        say_bar(&e.player, "shovel-no-store");
         return true;
     }
     false
