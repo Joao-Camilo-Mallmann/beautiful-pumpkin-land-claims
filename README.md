@@ -64,7 +64,7 @@ I redesigned that around one rule: **look at the ground and understand.**
   <img src="docs/images/delete-confirm.webp" width="640" alt="The confirmation shown before a claim is deleted, with Confirm and Cancel buttons">
 </p>
 
-The pictures and the video show the Portuguese version, because that is what the players of this server speak.
+The small text in the animation and in the video is from the Portuguese version, which the players of this server speak.
 
 **Each player reads their own language.** The plugin follows the language of each player's game: English, Brazilian Portuguese and Spanish, with a partial Thai. Anything else gets English. Commands are in English for everybody, and [you can add a language](#more-details) without touching the code.
 
