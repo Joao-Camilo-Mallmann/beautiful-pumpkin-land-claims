@@ -844,6 +844,14 @@ pub fn max_blocked_text(l: &Lang, why: &str, tip: &str) -> String {
     l.t("max-blocked", &[("why", &why), ("tip", &l.s(tip))])
 }
 
+/// The bar with the shovel in hand, on free land where a claim of `who` leaves no room for another.
+pub fn bar_near_text(l: &Lang, who: &str, me: &str) -> String {
+    if who.eq_ignore_ascii_case(me) {
+        return l.s("bar-free-own");
+    }
+    l.t("bar-free-neighbor", &[("who", &who)])
+}
+
 /// Claim blocks a player has left.
 pub fn free_blocks(cfg: &Config, ledger: Option<&Ledger>, used: i64) -> i64 {
     let (accrued, bonus) = ledger.map_or((0.0, 0), |l| (l.accrued, l.bonus));
@@ -1829,5 +1837,18 @@ mod tests {
         assert!(["minecraft:dirt_path", "campfire"].iter().all(|b| shovel_result(b)) && !shovel_result("minecraft:farmland"));
         assert!(changes_like_a_shovel("minecraft:iron_shovel") && changes_like_a_shovel("minecraft:water_bucket"));
         assert!(!changes_like_a_shovel("minecraft:iron_sword") && !changes_like_a_shovel("minecraft:iron_hoe"));
+    }
+
+    #[test]
+    fn the_bar_does_not_call_you_your_own_neighbor() {
+        for (code, own, other) in [
+            ("en", "&eFree land &7| &6Too close to your own claim for another one here", "&eFree land &7| &6A neighbor (Bob) is too close for a claim here"),
+            ("pt_br", "&eArea livre &7| &6Muito perto do seu terreno para criar outro aqui", "&eArea livre &7| &6Vizinho (Bob) impede terreno aqui"),
+            ("es", "&eZona libre &7| &6Demasiado cerca de tu terreno para crear otro aquí", "&eZona libre &7| &6Un vecino (Bob) está demasiado cerca"),
+        ] {
+            let l = built_in(code);
+            assert_eq!(bar_near_text(&l, "Amy", "amy"), own);
+            assert_eq!(bar_near_text(&l, "Bob", "amy"), other);
+        }
     }
 }

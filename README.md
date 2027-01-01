@@ -92,7 +92,7 @@ If your server has no interactive console, such as Docker or a hosting panel, Pu
 allowed_permissions = ["fs.read.data", "fs.write.data"]
 ```
 
-Tested on an unmodified Pumpkin `0.3.1+26.4.1-26.70` with bots playing the game: 25 scenarios, 297 checks, no failures.
+Tested on an unmodified Pumpkin `0.3.1+26.4.1-26.70` with bots playing the game: 26 scenarios, 303 checks, no failures.
 
 ## More details
 
@@ -182,7 +182,7 @@ Measured on the Minevates test setup with 13 plugins running. With 50 players lo
 cargo test --workspace
 ```
 
-The unit tests cover the rules. The plugin also went through 25 scenarios with bots playing the game on an unmodified Pumpkin 0.3.1, with 297 checks and no failures: borders, previews, the shovel, the menu, each level of friend, blocks, chests, doors, item frames, animals, fights between players, water, lava, fire, TNT, pistons, survival mode, the Nether, a first start without a config, five languages at once, restarts and 40 players at once. Most of the scripts come [from the Minevates repository](https://github.com/mateusrovedaa/minevates/tree/main/tests/bots).
+The unit tests cover the rules. The plugin also went through 26 scenarios with bots playing the game on an unmodified Pumpkin 0.3.1, with 303 checks and no failures: borders, previews, the shovel, the menu, each level of friend, blocks, chests, doors, item frames, animals, fights between players, water, lava, fire, TNT, pistons, survival mode, the Nether, a first start without a config, five languages at once, restarts and 40 players at once. Most of the scripts come [from the Minevates repository](https://github.com/mateusrovedaa/minevates/tree/main/tests/bots).
 
 The builds of `clans` and `regions` at hand were for the older plugin API, which Pumpkin 0.3 does not load, so stand-ins that give the same answers took their place.
 

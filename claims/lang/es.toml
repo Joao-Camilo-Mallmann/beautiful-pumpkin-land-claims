@@ -182,6 +182,7 @@ bar-preview = "&eVista previa: &f{w}x{d} &7({area} bloques) | {status} &7| /clai
 bar-preview-ok = "&bOK &7| Quedan &f{left}"
 bar-free-fits = "&bZona libre &7| &eCabe un terreno de &f{side}x{side} &7(/claim max) | Saldo: &f{left}"
 bar-free-neighbor = "&eZona libre &7| &6Un vecino ({who}) está demasiado cerca"
+bar-free-own = "&eZona libre &7| &6Demasiado cerca de tu terreno para crear otro aquí"
 bar-free-problem = "&eZona libre &7| &6{why}"
 bar-left = "&7Saliste del terreno (zona libre)"
 no-fighting = "&cProhibido pelear en un terreno con dueño"

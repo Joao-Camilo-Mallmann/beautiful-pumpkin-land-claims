@@ -193,6 +193,7 @@ bar-preview = "&ePreview: &f{w}x{d} &7({area} blocks) | {status} &7| /claim canc
 bar-preview-ok = "&bOK &7| &f{left} &7left"
 bar-free-fits = "&bFree land &7| &eA claim of &f{side}x{side}&e fits &7(/claim max) | Balance: &f{left}"
 bar-free-neighbor = "&eFree land &7| &6A neighbor ({who}) is too close for a claim here"
+bar-free-own = "&eFree land &7| &6Too close to your own claim for another one here"
 bar-free-problem = "&eFree land &7| &6{why}"
 bar-left = "&7You left the claim (free land)"
 no-fighting = "&cNo fighting on claimed land"

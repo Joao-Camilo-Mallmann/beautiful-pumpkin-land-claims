@@ -737,7 +737,7 @@ fn draw(server: &Server, players: &[Player], holding: &[bool], pacificos: Option
                 });
                 hud_text = Some(match res {
                     Ok(ms) => l.t("bar-free-fits", &[("side", &ms.side), ("left", &l.num(left))]),
-                    Err(Problem::Overlaps(who)) => l.t("bar-free-neighbor", &[("who", &who)]),
+                    Err(Problem::Overlaps(who)) => land::bar_near_text(l, &who, &lower_name),
                     Err(e) => l.t("bar-free-problem", &[("why", &short_problem(l, &e))]),
                 });
             }
